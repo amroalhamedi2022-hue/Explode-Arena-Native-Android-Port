@@ -1,0 +1,55 @@
+name: Native Android trial APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/native-trial.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Install Android SDK components
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      - name: Build original release variant
+        run: gradle --no-daemon :app:assembleRelease
+      - name: Sign and verify trial APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/34.0.0"
+          input="app/build/outputs/apk/release/app-release-unsigned.apk"
+          test -f "$input"
+          mkdir -p trial-output
+          export TRIAL_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$TRIAL_PASSWORD"
+          key="$RUNNER_TEMP/native-trial.p12"
+          keytool -genkeypair -alias native-trial -keyalg RSA -keysize 2048 -validity 3650 -storetype PKCS12 -keystore "$key" -storepass:env TRIAL_PASSWORD -keypass:env TRIAL_PASSWORD -dname "CN=Native Android Local Trial"
+          "$tools/zipalign" -f -p 4 "$input" "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias native-trial --ks-pass env:TRIAL_PASSWORD --key-pass env:TRIAL_PASSWORD --out trial-output/ExplodeArena-Native-0.43-trial.apk "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs trial-output/ExplodeArena-Native-0.43-trial.apk
+          "$tools/aapt" dump badging trial-output/ExplodeArena-Native-0.43-trial.apk | head -n 8 || true
+          (cd trial-output && sha256sum *.apk > SHA256SUMS.txt)
+          rm -f "$key"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ExplodeArena-Native-0.43-trial
+          path: trial-output/
+          if-no-files-found: error
+          retention-days: 3
