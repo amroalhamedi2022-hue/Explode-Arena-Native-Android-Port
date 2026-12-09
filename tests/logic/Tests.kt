@@ -209,6 +209,7 @@ fun main(args: Array<String>){
  }
  println("PASS all 64 seeded detonations use original sample slot 4")
  check(chain.assets.playedSounds.filter{it.startsWith("bomb_explode")}==listOf("bomb_explode2","bomb_explode2"))
+ check(chain.assets.playedPriorities.count { it == ("bomb_explode2" to 5) }==2)
  println("PASS chain detonations use same original sample exactly once per bomb")
 
  // ARM positional volume: separately quantized axes, symmetric, cut off at step 22.
@@ -217,28 +218,39 @@ fun main(args: Array<String>){
  check(vol(16f,0f)==58f/64 && vol(16f,16f)==52f/64 && vol(-16f,-16f)==52f/64)
  println("PASS positional gain follows ARM quantization and symmetry")
 
- val started = mutableListOf<Pair<Int,Float>>()
+ val started = mutableListOf<Triple<Int,Float,Int>>()
  val stopped = mutableListOf<Int>()
  var closed = 0
+ var silenced = 0
  var stream = 100
- val sfx = ForegroundSoundEffects(2, { id, gain ->
-     started += id to gain
+ var clock = 0L
+ val sfx = ForegroundSoundEffects({ id, gain, priority ->
+     started += Triple(id,gain,priority)
      if (id == 9) 0 else ++stream
- }, stopped::add, { closed++ })
- sfx.play(1,1f)
+ }, stopped::add, { silenced++ }, { closed++ }, { clock })
+ sfx.play(1,1f,1)
  check(started.isEmpty())
  sfx.setForeground(true)
- sfx.play(1,.5f); sfx.play(2,2f); sfx.play(3,1f)
- sfx.play(9,1f); sfx.play(0,1f); sfx.play(1,Float.NaN)
- check(started == listOf(1 to .5f, 2 to 1f, 3 to 1f, 9 to 1f))
+ sfx.play(1,.5f,5); sfx.play(2,2f,3); sfx.play(3,1f,3)
+ sfx.play(9,1f,5); sfx.play(0,1f,1); sfx.play(1,Float.NaN,1); sfx.play(3,1f,0)
+ check(started == listOf(Triple(1,.5f,5),Triple(2,1f,3),Triple(3,1f,3),Triple(9,1f,5)))
  sfx.setForeground(false)
- check(stopped == listOf(102,103))
- sfx.play(2,1f); sfx.setForeground(false); sfx.setForeground(true)
- check(started.size == 4 && stopped.size == 2)
- sfx.play(4,1f); sfx.release(); sfx.release()
- sfx.setForeground(true); sfx.play(4,1f)
- check(started.last() == (4 to 1f) && started.size == 5 && stopped.last() == 104 && closed == 1)
- println("PASS sound effects stop on Android background and do not replay after resume or release")
+ check(stopped == listOf(101,102,103) && silenced == 1)
+ sfx.play(2,1f,3); sfx.setForeground(false); sfx.setForeground(true)
+ check(started.size == 4 && stopped.size == 3)
+ sfx.play(4,1f,1)
+ clock = 10_000L
+ sfx.play(5,1f,3)
+ sfx.release(); sfx.release()
+ sfx.setForeground(true); sfx.play(4,1f,1)
+ check(started.last() == Triple(5,1f,3) && started.size == 6 && stopped.last() == 105
+     && 104 !in stopped && closed == 1 && silenced == 2)
+ println("PASS priority forwarding and background stops include older non-evicted one-shots")
+ val priorities=mapOf("bomb_place" to 3,"bonus" to 3,"door_open" to 4,"worker_death" to 4,
+     "girl_death" to 4,"fatman_death" to 4,"skater_death" to 4,"bomb_explode2" to 5,"key_collect" to 5)
+ check(priorities.all { (name, value) -> SoundCuePriority.forEffect(name) == value })
+ check(SoundCuePriority.forEffect("menu_move")==1 && SoundCuePriority.forEffect("hero_respawn")==1)
+ println("PASS ARM-evidenced gameplay priorities; unverified effects retain the baseline")
 
  val focus = MusicFocus()
  var denied = -1L
@@ -285,6 +297,7 @@ fun main(args: Array<String>){
  val cpu=spatialCpu.fighters[1]
  spatialCpu.placeBomb(cpu)
  check(spatialCpu.assets.playedVolumes.last()==("bomb_place" to 40f/64))
+ check(spatialCpu.assets.playedPriorities.last()==("bomb_place" to 3))
  spatialCpu.bonuses+=Bonus(cpu.cx,cpu.cy,"speed").also{it.hidden=0f}
  cpu.thinkT=10f; spatialCpu.update(.01f)
  check(spatialCpu.assets.playedVolumes.any{it.first=="bonus" && it.second==40f/64})
@@ -593,6 +606,7 @@ fun main(args: Array<String>){
  moveTo(both.human,away.cx,away.cy); moveTo(foe,home.cx,home.cy); both.update(.01f)
  check(both.assets.playedVolumes.filter { it.first == "key_collect" } ==
      listOf("key_collect" to 1f, "key_collect" to 1f))
+ check(both.assets.playedPriorities.filter { it.first == "key_collect" } == List(2) { "key_collect" to 3 })
  moveTo(both.human,home.cx,home.cy); moveTo(foe,4,3); both.update(.01f)
  check(both.assets.playedSounds.count { it == "key_collect" } == 2)
  println("PASS CTF flag pickup plays once at original default gain for distant and local fighters")

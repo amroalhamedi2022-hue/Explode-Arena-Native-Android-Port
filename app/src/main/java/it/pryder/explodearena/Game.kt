@@ -758,8 +758,8 @@ class Game(
             }
             if (f.carrying == null && enemy.onGround && enemy.cx == f.cellX && enemy.cy == f.cellY) {
                 enemy.carrier = f; f.carrying = enemy; enemy.t = 0f; enemy.lastDirection = f.dir
-                // ARM 0x100379c0–0x10037a10 uses slot 12 at default, non-positional gain.
-                assets.play("key_collect")
+                // ARM 0x100379c0–0x10037a10: slot 12 at non-positional gain, priority 3.
+                assets.play("key_collect", priority = SoundCuePriority.CTF_FLAG_PICKUP)
             }
         }
     }

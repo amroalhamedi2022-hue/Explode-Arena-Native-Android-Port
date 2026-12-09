@@ -101,9 +101,9 @@ class Assets(context: Context) {
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build()
     private val sfx = HashMap<String, Int>()
     private val effects = ForegroundSoundEffects(
-        maxEffectStreams,
-        { id, gain -> pool.play(id, gain, gain, 1, 0, 1f) },
+        { id, gain, priority -> pool.play(id, gain, gain, priority, 0, 1f) },
         pool::stop,
+        pool::autoPause,
         pool::release,
     )
 
@@ -117,9 +117,9 @@ class Assets(context: Context) {
         }
     }
 
-    fun play(name: String, volume: Float = 1f) {
+    fun play(name: String, volume: Float = 1f, priority: Int = SoundCuePriority.forEffect(name)) {
         val id = sfx[name] ?: return
-        effects.play(id, volume)
+        effects.play(id, volume, priority)
     }
 
     fun setEffectsForeground(active: Boolean) = effects.setForeground(active)

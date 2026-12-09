@@ -1,9 +1,12 @@
 """Check the asset contracts consumed by Level.load, TileSet.draw, and Anim.draw."""
+import hashlib
 import json
 import struct
+import wave
 from pathlib import Path
 
-ASSETS = Path(__file__).resolve().parents[2] / "app/src/main/assets"
+ROOT = Path(__file__).resolve().parents[2]
+ASSETS = ROOT / "app/src/main/assets"
 
 
 def png_size(path):
@@ -70,6 +73,31 @@ def check_animation_strips():
     print(f"PASS {len(files)} bundled animation strips: dimensions, pivots, and required assets")
 
 
+def check_sounds():
+    sounds = ASSETS / "sounds"
+    required = {
+        "alien_death", "bomb_explode1", "bomb_explode2", "bomb_place", "bonus",
+        "door_open", "fatman_death", "girl_death", "hero_respawn", "key_collect",
+        "menu_abort", "menu_move", "menu_select", "skater_death", "worker_death",
+    }
+    files = sorted(sounds.glob("*.wav"))
+    require(required <= {p.stem for p in files}, "Missing one or more bundled gameplay samples")
+    for path in files:
+        with wave.open(str(path), "rb") as sample:
+            frames, rate = sample.getnframes(), sample.getframerate()
+            require(sample.getnchannels() == 1 and sample.getsampwidth() == 2
+                    and sample.getcomptype() == "NONE" and 0 < frames < rate * 10,
+                    f"{path.name}: invalid mono PCM or exceeds the one-shot tracking window")
+            require(len(sample.readframes(frames)) == 2 * frames, f"{path.name}: truncated sample")
+    manifest = ROOT / "docs" / "explosion_audio_source.json"
+    for record in json.loads(manifest.read_text()):
+        path = sounds / record["name"]
+        require(hashlib.sha256(path.read_bytes()).hexdigest() == record["output_sha256"],
+                f"{path.name}: differs from the verified original conversion")
+    print(f"PASS {len(files)} gameplay samples: mono PCM, duration, data and explosion identity")
+
+
 if __name__ == "__main__":
     check_levels()
     check_animation_strips()
+    check_sounds()

@@ -21,5 +21,8 @@ class Assets(val fixture:Level, private val enemyAssets: Set<String>? = null) {
  fun character(n:String,c:Int)=Anim()
  val playedSounds = mutableListOf<String>()
  val playedVolumes = mutableListOf<Pair<String,Float>>()
- fun play(n:String,volume:Float=1f){playedSounds += n; playedVolumes += n to volume}
+ val playedPriorities = mutableListOf<Pair<String,Int>>()
+ fun play(n:String,volume:Float=1f,priority:Int=SoundCuePriority.forEffect(n)){
+     playedSounds += n; playedVolumes += n to volume; playedPriorities += n to priority
+ }
 }
