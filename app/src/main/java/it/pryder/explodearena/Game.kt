@@ -215,17 +215,18 @@ open class Walker(var cx: Int, var cy: Int, var speed: Float) {
     var tx = cx
     var ty = cy
     var animT = 0f
-    var visualT = 0f
-        private set
+    private var visualSeconds = 0.0
+    val visualT get() = visualSeconds.toFloat()
     private var visualDir = -1
     var visualMoving = false
         private set
     fun updateVisual(dt: Float, walking: Boolean = moving) {
         if (dir != visualDir || walking != visualMoving) {
-            visualDir = dir; visualMoving = walking; visualT = 0f
-        } else visualT += dt
+            visualDir = dir; visualMoving = walking; visualSeconds = 0.0
+        }
+        visualSeconds += dt.toDouble()
     }
-    fun resetVisual() { visualDir = -1; visualT = 0f; visualMoving = false }
+    fun resetVisual() { visualDir = -1; visualSeconds = 0.0; visualMoving = false }
 
     /** Cella "occupata" ai fini di esplosioni, bonus e bombe: quella più vicina. */
     val cellX get() = ((x - 8f) / Level.CELL + 0.5f).toInt()
@@ -250,6 +251,8 @@ open class Walker(var cx: Int, var cy: Int, var speed: Float) {
         val gy = ty * Level.CELL + 8f
         val dist = abs(gx - x) + abs(gy - y)
         val step = speed * dt
+        val walked = if (step >= dist) dist / speed else dt
+        if (walked > 0f) updateVisual(walked, walking = true)
         return if (step >= dist) {
             x = gx; y = gy; cx = tx; cy = ty; moving = false
             (step - dist) / speed
@@ -639,18 +642,10 @@ class Game(
         effects.forEach { it.t += dt }
         effects.removeAll { it.t * it.fps >= it.anim.frames }
         updateRegrow(dt)
-        for (f in fighters) {
-            val x0 = f.x; val y0 = f.y
-            val wasAlive = f.alive
-            updateFighter(f, dt)
-            // A defeated fighter can teleport to its spawn here without taking a step.
-            if (f.alive) f.updateVisual(dt, wasAlive && (f.moving || f.x != x0 || f.y != y0))
-        }
-        for (a in aliens) if (a.alive) {
-            val x0 = a.x; val y0 = a.y
-            updateAlien(a, dt)
-            a.updateVisual(dt, a.moving || a.x != x0 || a.y != y0)
-        }
+        // Visual clocks consume only the time spent in each movement segment.
+        // Returning to spawn never enters the movement segment loop.
+        for (f in fighters) updateFighter(f, dt)
+        for (a in aliens) if (a.alive) updateAlien(a, dt)
 
         // bombe
         for (b in bombs.toList()) {
@@ -821,11 +816,11 @@ class Game(
                 left = f.advance(left)
             } else {
                 val d = if (f.cpu) f.wantDir else desired
-                if (d < 0) { f.animT = 0f; break }
+                if (d < 0) { f.animT = 0f; f.updateVisual(left, walking = false); break }
                 f.dir = d
                 tryOpenDoor(f, f.cx + DX[d], f.cy + DY[d])
                 if (walkableFor(f,f.cx + DX[d], f.cy + DY[d])) f.startMove(d) else {
-                    kickBomb(f,d); f.animT=0f; break
+                    kickBomb(f,d); f.animT=0f; f.updateVisual(left, walking = false); break
                 }
                 if (f.cpu) f.wantDir = -1 // l'IA decide passo per passo
             }
@@ -908,7 +903,7 @@ class Game(
                     intArrayOf(target.cellY*w+target.cellX), 7, actorMask=OriginalAi.NORMAL_ACTOR_MASK)
             }
             if (d < 0 || !canMove(d)) d = OriginalCharacterMotion.enemyPatrolDirection(a.dir, aiRandom.nextByte(), ::canMove)
-            if (d < 0) { a.animT += dt; break }
+            if (d < 0) { a.animT += dt; a.updateVisual(left, walking = false); break }
             a.startMove(d)
         }
     }

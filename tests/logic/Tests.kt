@@ -132,10 +132,47 @@ fun main(){
  check(OriginalCharacterMotion.movement("worker",RIGHT,false).at(0f)==0)
  check(OriginalCharacterMotion.death("girl").asset=="original_10" && OriginalCharacterMotion.death("fatman").asset=="original_16")
  println("PASS original frame waits, loop and unique death sheets")
- val vis=Walker(4,4,64f); vis.updateVisual(.1f,false); vis.updateVisual(.1f,false); check(vis.visualT==.1f)
- vis.startMove(RIGHT); vis.updateVisual(.1f,true); check(vis.visualMoving && vis.visualT==0f)
- vis.updateVisual(.1f,true); check(vis.visualT==.1f); vis.reverse(); vis.updateVisual(.1f,true); check(vis.visualT==0f)
- println("PASS visual phase resets on direction and motion change")
+ val vis=Walker(4,4,64f); vis.updateVisual(.1f,false); vis.updateVisual(.1f,false); check(vis.visualT==.2f)
+ vis.startMove(RIGHT); vis.advance(.05f); check(vis.visualMoving && vis.visualT==.05f)
+ vis.advance(.05f); check(vis.visualT==.1f); vis.reverse(); vis.advance(.05f); check(vis.visualT==.05f)
+ println("PASS visual phase resets on direction change and counts the first moving interval")
+
+ fun walkFixture() = Game(Assets(Level(listOf(obj(63,2,2),obj(69,7,7,1,true)))),
+     Mode.ADVENTURE,0,"worker",0)
+ val chunked = walkFixture(); val smooth = walkFixture()
+ chunked.human.wantDir=RIGHT; smooth.human.wantDir=RIGHT
+ listOf(.05f,.05f,.025f).forEach(chunked::update)
+ repeat(5) { smooth.update(.025f) }
+ check(kotlin.math.abs(chunked.human.x - 48f) < .0001f && kotlin.math.abs(smooth.human.x - 48f) < .0001f)
+ check(clip.at(chunked.human.visualT) == 1 && clip.at(smooth.human.visualT) == 1) {
+     "Equal walking time must select the same original atlas frame"
+ }
+ println("PASS equal 125 ms walking selects the same original frame at different cadences")
+
+ val turn=walkFixture()
+ turn.human.wantDir=RIGHT; repeat(4){turn.update(.05f)}
+ turn.human.wantDir=DOWN; turn.update(.10f)
+ check(turn.human.cx==3 && turn.human.cy==2 && turn.human.dir==DOWN && turn.human.visualMoving)
+ check(kotlin.math.abs(turn.human.visualT - .05f) < .00001f)
+ val stop=walkFixture()
+ stop.human.wantDir=RIGHT; repeat(4){stop.update(.05f)}
+ stop.human.wantDir=-1; stop.update(.10f)
+ check(stop.human.cx==3 && !stop.human.moving && !stop.human.visualMoving)
+ check(kotlin.math.abs(stop.human.visualT - .05f) < .00001f)
+ val blockedMotion=walkFixture()
+ blockedMotion.level.setCell(3,2,Level.WALL); blockedMotion.human.wantDir=RIGHT; blockedMotion.update(.05f)
+ check(blockedMotion.human.dir==RIGHT && blockedMotion.human.x==40f && !blockedMotion.human.visualMoving && blockedMotion.human.visualT==.05f)
+ println("PASS grid turns, release, and a wall spend only their actual visible phase time")
+
+ fun enemyWalk() = Game(Assets(Level(listOf(obj(63,2,2),obj(69,7,7,1,true),Obj(66,72,72,enemyType=7)))),
+     Mode.ADVENTURE,0,"worker",0).also { it.aliens.single().startMove(RIGHT) }
+ val enemyA=enemyWalk(); val enemyB=enemyWalk()
+ listOf(.05f,.05f,.025f).forEach(enemyA::update); repeat(5){enemyB.update(.025f)}
+ val ea=enemyA.aliens.single(); val eb=enemyB.aliens.single()
+ check(ea.visualT==.125f && eb.visualT==.125f && kotlin.math.abs(ea.x-eb.x)<.0001f)
+ println("PASS creature walking keeps the same clock across different cadences")
+
+
  // Shockwave is spawned once per actual explosion, is visual-only and expires.
  val wave=Game(Assets(Level(listOf(obj(63,2,2),obj(69,7,7,1,true)))),Mode.ADVENTURE,0,"worker",0)
  wave.human.invulnerable=20f; wave.human.range=2; wave.placeBomb(wave.human)

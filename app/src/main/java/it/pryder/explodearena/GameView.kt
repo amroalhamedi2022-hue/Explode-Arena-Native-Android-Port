@@ -14,8 +14,6 @@ import android.graphics.Typeface
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
-import kotlin.math.abs
-import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -114,9 +112,13 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private var scale = 1f
     private var gameH = 0
     private var viewH = 0
-    private var dpadX = 0f; private var dpadY = 0f; private var dpadR = 0f
-    private var bombX = 0f; private var bombY = 0f; private var bombR = 0f
-    private var dpadPointer = -1
+    private var touchControls = TouchControls.forSurface(0f, 0f, 0f)
+    private val joystick = JoystickInput()
+    private val stickRing = RectF()
+    private val stickStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
 
     @Volatile private var running = false
     private var thread: Thread? = null
@@ -135,17 +137,11 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             ms = if (fit >= 1f) floor(fit) else fit
             mox = ((w - MenuScreen.W * ms) / 2f).roundToInt().toFloat()
             moy = ((hgt - MenuScreen.H * ms) / 2f).roundToInt().toFloat()
-            scale = w / VIEW_W.toFloat()
+            scale = w.coerceAtLeast(1) / VIEW_W.toFloat()
             gameH = (hgt * 0.64f).toInt()
             viewH = (gameH / scale).toInt()
-            val ctrlTop = gameH.toFloat()
-            val ctrlH = hgt - ctrlTop
-            dpadR = min(w * 0.21f, ctrlH * 0.36f)
-            dpadX = w * 0.05f + dpadR
-            dpadY = ctrlTop + ctrlH * 0.58f
-            bombR = dpadR * 0.6f
-            bombX = w - w * 0.07f - bombR
-            bombY = dpadY
+            resetJoystick()
+            touchControls = TouchControls.forSurface(w.toFloat(), hgt.toFloat(), gameH.toFloat())
         }
     }
 
@@ -166,8 +162,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         assets.setEffectsForeground(false)
         running = false; thread?.join(); thread = null
         synchronized(lock) {
-            dpadPointer = -1
-            game?.human?.let { it.wantDir = -1; it.wantBomb = false; it.wantDetonate = false }
+            resetJoystick()
+            game?.human?.let { it.wantBomb = false; it.wantDetonate = false }
             assets.pauseMusic()
         }
     }
@@ -185,7 +181,10 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             try {
                 synchronized(lock) {
                     if (game?.paused != true) { t += dt; screenT += dt }
-                    if (screen == Screen.PLAY) game?.let { if (!it.finished) it.update(dt) }
+                    if (screen == Screen.PLAY) game?.let {
+                        if (!it.finished) it.update(dt)
+                        if (!it.human.alive || it.finished || it.paused) resetJoystick()
+                    }
                     buttons.clear()
                     val offset = MenuMotion.transitionOffset(screenT, transitionDirection)
                     val sliding = offset != 0 && screen in listOf(Screen.MAIN, Screen.SELECT, Screen.MODES)
@@ -214,7 +213,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         val sequence = listOf(Screen.MAIN, Screen.SELECT, Screen.MODES)
         val from = sequence.indexOf(screen); val to = sequence.indexOf(s)
         transitionDirection = if (from >= 0 && to >= 0) (to - from).coerceIn(-1, 1) else 0
-        screen = s; screenT = 0f; dpadPointer = -1; menuNotice = ""
+        screen = s; screenT = 0f; resetJoystick(); menuNotice = ""
         if (s == Screen.OPTIONS) optionFocus = 2
         buttons.clear()
         if (s != Screen.PLAY) assets.playMusic("menu")
@@ -600,7 +599,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         val g = Game(assets, mode, levelList()[levelIndex], CHARS[charIndex], color, options(), aiSessionRandom = aiSessionRandom)
         game = g
         jinglePlayed = false
-        screen = Screen.PLAY; screenT = 0f; dpadPointer = -1
+        screen = Screen.PLAY; screenT = 0f; resetJoystick()
         assets.play("menu_select")
         assets.playMusic(GameMusic.track(g.mode, g.ctf, g.level.music, series.round))
         assets.startMusic()
@@ -611,7 +610,6 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         val g = game ?: return
         c.drawColor(Color.BLACK)
         val p = g.cameraTarget()
-        if (!g.human.alive && g.mode == Mode.BATTLE) dpadPointer = -1
         val viewW = VIEW_W
         val lw = g.level.width; val lh = g.level.height
         val camX = if (lw <= viewW) -(viewW - lw) / 2f else (p.x - viewW / 2f).coerceIn(0f, (lw - viewW).toFloat())
@@ -631,7 +629,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             drawButtons(c)
             return
         }
-        if (g.human.alive || g.mode == Mode.ADVENTURE) drawPad(c)
+        if (!g.finished && (g.human.alive || g.mode == Mode.ADVENTURE)) drawControls(c, g)
         if (g.finished) {
             if (!jinglePlayed) { jinglePlayed = true; assets.playJingle(if (g.won) "vittoria" else "sconfitta") }
             drawResult(c, g)
@@ -823,14 +821,14 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private fun toggleMatchPause() {
         val g = game ?: return
         if (g.finished) return
-        buttons.clear(); dpadPointer = -1
+        buttons.clear(); resetJoystick()
         g.setPaused(!g.paused)
         if (g.paused) assets.pauseMusic() else assets.startMusic()
         assets.play("menu_select")
     }
 
     private fun leaveMatch() {
-        game = null; buttons.clear(); dpadPointer = -1
+        resetJoystick(); game = null; buttons.clear()
         assets.play("menu_abort"); go(Screen.MAIN); assets.startMusic()
     }
 
@@ -860,24 +858,57 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         addButton(px(97.5f), py(86f), px(145f), py(114f), "", 0) { toggleMatchPause() }
     }
 
-    private fun drawPad(c: Canvas) {
-        fill.color = Color.argb(70, 255, 255, 255)
-        c.drawCircle(dpadX, dpadY, dpadR, fill)
-        fill.color = Color.argb(170, 255, 255, 255)
-        val k = dpadR * 0.62f; val r = dpadR * 0.22f
-        c.drawCircle(dpadX, dpadY - k, r, fill)
-        c.drawCircle(dpadX, dpadY + k, r, fill)
-        c.drawCircle(dpadX - k, dpadY, r, fill)
-        c.drawCircle(dpadX + k, dpadY, r, fill)
-        // tasto bomba con lo sprite originale del menu
+    private fun drawControls(c: Canvas, g: Game) {
+        val base = touchControls.stick
+        val (x, y, r) = base
+        val enabled = g.human.alive
+        if (r <= 0f) return
+
+        // Recessed gimbal, one directional indicator and a moving thumb cap.
+        fill.color = Color.argb(if (enabled) 105 else 45, 0, 0, 0)
+        c.drawCircle(x, y + r * .07f, r, fill)
+        fill.color = if (enabled) Color.rgb(20, 36, 54) else Color.rgb(20, 28, 38)
+        c.drawCircle(x, y, r, fill)
+        fill.color = if (enabled) Color.rgb(10, 21, 34) else Color.rgb(10, 17, 26)
+        c.drawCircle(x, y, r * .85f, fill)
+
+        val ringR = r * .91f
+        stickRing.set(x - ringR, y - ringR, x + ringR, y + ringR)
+        stickStroke.strokeWidth = r * .043f
+        stickStroke.color = Color.argb(if (enabled) 205 else 80, 84, 131, 157)
+        c.drawArc(stickRing, 0f, 360f, false, stickStroke)
+        if (enabled) joystick.direction?.let { direction ->
+            stickStroke.strokeWidth = r * .075f
+            stickStroke.color = Color.rgb(247, 194, 101)
+            c.drawArc(stickRing, direction.ordinal * 90f - 108f, 36f, false, stickStroke)
+        }
+
+        val kx = x + if (enabled) joystick.knobX * r else 0f
+        val ky = y + if (enabled) joystick.knobY * r else 0f
+        val engaged = enabled && joystick.activePointer >= 0
+        fill.color = Color.argb(if (enabled) 165 else 55, 1, 7, 15)
+        c.drawCircle(kx, ky + r * .052f, r * .408f, fill)
+        fill.color = if (engaged) Color.rgb(197, 151, 84) else Color.rgb(77, 110, 139)
+        c.drawCircle(kx, ky, r * .405f, fill)
+        fill.color = if (enabled) Color.rgb(34, 63, 86) else Color.rgb(29, 43, 56)
+        c.drawCircle(kx, ky, r * .342f, fill)
+        fill.color = Color.argb(if (enabled) 156 else 75, 111, 153, 174)
+        c.drawArc(kx - r * .27f, ky - r * .27f, kx + r * .27f, ky + r * .27f,
+            203f, 123f, false, fill)
+
+        // Action controls remain independent of the stick pointer.
+        val (bombX, bombY, bombR) = touchControls.bomb
         val s = (bombR * 1.6f).toInt()
-        menuBomb.drawIn(c, ((t * 3).toInt()) % 2, Rect((bombX - s / 2).toInt(), (bombY - s / 2).toInt(), (bombX + s / 2).toInt(), (bombY + s / 2).toInt()), pixel)
-        val g=game
-        if (g != null && g.human.alive && g.human.remote && !g.finished) {
-            val left=width*0.49f; val right=width*0.72f
-            val top=(bombY-bombR*2.15f).coerceAtLeast(gameH+height*.08f)
-            val bottom=top+bombR*.85f
-            addButton(left,top,right,bottom,"DETONATE",Color.rgb(128,55,24)) { g.human.wantDetonate=true }
+        menuBomb.drawIn(c, ((t * 3).toInt()) % 2,
+            Rect((bombX - s / 2).toInt(), (bombY - s / 2).toInt(),
+                (bombX + s / 2).toInt(), (bombY + s / 2).toInt()), pixel)
+        if (enabled && g.human.remote) {
+            val left = width * .49f; val right = width * .72f
+            val top = (bombY - bombR * 2.15f).coerceAtLeast(gameH + height * .08f)
+            val bottom = top + bombR * .85f
+            addButton(left, top, right, bottom, "DETONATE", Color.rgb(128, 55, 24)) {
+                g.human.wantDetonate = true
+            }
         }
     }
 
@@ -940,42 +971,48 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     // ---------------- input ----------------
     override fun onTouchEvent(e: MotionEvent): Boolean {
         synchronized(lock) {
-            val idx = e.actionIndex
+            val g = game
+            val canPlay = running && screen == Screen.PLAY && g != null && !g.paused && !g.finished && g.human.alive
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (e.actionMasked == MotionEvent.ACTION_DOWN) resetJoystick()
+                    val idx = e.actionIndex
                     val x = e.getX(idx); val y = e.getY(idx)
                     val btn = buttons.lastOrNull { it.rect.contains(x, y) }
-                    val g = game
                     when {
                         btn != null -> btn.action()
-                        screen == Screen.PLAY && g != null && !g.paused && !g.finished && g.human.alive && hypot(x - dpadX, y - dpadY) <= dpadR * 1.35f -> {
-                            if (dpadPointer == -1) { dpadPointer = e.getPointerId(idx); updateDpad(x, y) }
-                        }
-                        screen == Screen.PLAY && g != null && !g.paused && !g.finished && g.human.alive && hypot(x - bombX, y - bombY) <= bombR * 1.4f ->
-                            g.human.wantBomb = true
+                        canPlay && joystick.capture(e.getPointerId(idx), x, y, touchControls.stick) -> applyJoystick()
+                        canPlay && touchControls.bomb.contains(x, y, TouchControls.BOMB_HIT_MARGIN) ->
+                            g?.human?.wantBomb = true
                     }
                 }
-                MotionEvent.ACTION_MOVE -> {
-                    for (i in 0 until e.pointerCount) if (e.getPointerId(i) == dpadPointer) updateDpad(e.getX(i), e.getY(i))
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (e.actionMasked == MotionEvent.ACTION_CANCEL || e.getPointerId(idx) == dpadPointer) {
-                        dpadPointer = -1; game?.human?.wantDir = -1
+                MotionEvent.ACTION_MOVE -> if (joystick.activePointer >= 0) {
+                    val idx = e.findPointerIndex(joystick.activePointer)
+                    if (!canPlay || idx < 0) resetJoystick()
+                    else if (joystick.move(e.getPointerId(idx), e.getX(idx), e.getY(idx), touchControls.stick)) {
+                        applyJoystick()
                     }
                 }
+                MotionEvent.ACTION_POINTER_UP ->
+                    if (joystick.release(e.getPointerId(e.actionIndex))) applyJoystick()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> resetJoystick()
             }
         }
         return true
     }
 
-    private fun updateDpad(x: Float, y: Float) {
-        val g = game ?: return
-        if (!g.human.alive || g.finished || g.paused) return
-        val dx = x - dpadX; val dy = y - dpadY
-        g.human.wantDir = when {
-            hypot(dx, dy) < dpadR * 0.2f -> -1
-            abs(dx) > abs(dy) -> if (dx > 0) RIGHT else LEFT
-            else -> if (dy > 0) DOWN else UP
+    private fun resetJoystick() {
+        joystick.reset()
+        game?.human?.wantDir = -1
+    }
+
+    private fun applyJoystick() {
+        game?.human?.wantDir = when (joystick.direction) {
+            StickDirection.UP -> UP
+            StickDirection.RIGHT -> RIGHT
+            StickDirection.DOWN -> DOWN
+            StickDirection.LEFT -> LEFT
+            null -> -1
         }
     }
 

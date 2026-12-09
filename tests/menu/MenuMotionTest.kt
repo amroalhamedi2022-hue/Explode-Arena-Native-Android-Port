@@ -1,6 +1,7 @@
 package it.pryder.explodearena
 
 fun main() {
+    testJoystickInput()
     val paths = OriginalMenuPaths.paths
     check(paths.map { it.size } == listOf(9,2,2,23,17,15))
     for (path in paths) for (i in path.indices) {
