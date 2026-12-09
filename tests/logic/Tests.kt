@@ -143,6 +143,7 @@ fun main(){
  wave.bombs.single().timer=0f; wave.update(.01f)
  val e=wave.effects.single{it.anim.name=="shockwave"}
  check(e.x==40f && e.y==40f && e.fps==Game.SHOCKWAVE_FPS && wave.bombs.isEmpty())
+ check(e.t==0f) { "New explosion effects must start at frame zero" }
  check(wave.flames.none{it.cx==3&&it.cy==3})
  println("PASS shockwave at bomb center, no diagonal damage")
  val waveCanvas=android.graphics.Canvas()
@@ -178,6 +179,30 @@ fun main(){
  check(vol(0f,0f)==1f && vol(7.99f,7.99f)==1f && vol(8f,0f)==61f/64)
  check(vol(16f,0f)==58f/64 && vol(16f,16f)==52f/64 && vol(-16f,-16f)==52f/64)
  println("PASS positional gain follows ARM quantization and symmetry")
+
+ val started = mutableListOf<Pair<Int,Float>>()
+ val stopped = mutableListOf<Int>()
+ var closed = 0
+ var stream = 100
+ val sfx = ForegroundSoundEffects(2, { id, gain ->
+     started += id to gain
+     if (id == 9) 0 else ++stream
+ }, stopped::add, { closed++ })
+ sfx.play(1,1f)
+ check(started.isEmpty())
+ sfx.setForeground(true)
+ sfx.play(1,.5f); sfx.play(2,2f); sfx.play(3,1f)
+ sfx.play(9,1f); sfx.play(0,1f); sfx.play(1,Float.NaN)
+ check(started == listOf(1 to .5f, 2 to 1f, 3 to 1f, 9 to 1f))
+ sfx.setForeground(false)
+ check(stopped == listOf(102,103))
+ sfx.play(2,1f); sfx.setForeground(false); sfx.setForeground(true)
+ check(started.size == 4 && stopped.size == 2)
+ sfx.play(4,1f); sfx.release(); sfx.release()
+ sfx.setForeground(true); sfx.play(4,1f)
+ check(started.last() == (4 to 1f) && started.size == 5 && stopped.last() == 104 && closed == 1)
+ println("PASS sound effects stop on Android background and do not replay after resume or release")
+
  check(vol(168f,0f)==1f/64 && vol(175.99f,0f)==1f/64 && vol(176f,0f)==0f)
  check(vol(88f,88f)==0f && vol(80f,88f)==1f/64)
  println("PASS original distance cutoff including diagonal axis sum")
@@ -278,6 +303,33 @@ fun main(){
  arcadeDeath.human.invulnerable=0f; detonate(arcadeDeath,arcadeDeath.human,2,2); check(arcadeDeath.human.lives==4 && arcadeDeath.human.deaths==0)
  tick(arcadeDeath); check(arcadeDeath.human.alive && arcadeDeath.human.lives==4)
  println("PASS adventure still loses a life and respawns using its own life counter")
+
+ // Move away from the start before dying so the respawn changes screen coordinates.
+ for (g in listOf(
+     Game(Assets(Level(listOf(obj(63,2,2),obj(69,7,7,1,true)))),Mode.ADVENTURE,0,"worker",0),
+     dm(),
+ )) {
+     val hero = g.human
+     hero.invulnerable = 0f
+     hero.wantDir = DOWN
+     g.update(.25f)
+     check(hero.cx == 2 && hero.cy == 3 && hero.visualMoving)
+     hero.wantDir = -1
+     detonate(g,hero,2,3)
+     check(!hero.alive)
+     g.flames.clear()
+     repeat(240) { if (!hero.alive) g.update(1f/32) }
+     check(hero.alive && hero.cx == hero.startX && hero.cy == hero.startY)
+     check(!hero.moving && !hero.visualMoving && hero.visualT == 0f) {
+         "Respawn relocation must not select the walking animation in ${g.mode}"
+     }
+     check(g.effects.single { it.anim.name == "respawn" }.t == 0f)
+     hero.wantDir = DOWN
+     g.update(1f/32)
+     check(hero.moving && hero.visualMoving)
+ }
+ println("PASS Arcade and Deathmatch respawns start idle away from the death location")
+
  val flagGame=Game(Assets(Level(listOf(obj(63,2,2),obj(63,6,6),obj(64,2,1,id=0),obj(64,6,7,id=1)))),Mode.BATTLE,0,"worker",0,MatchOptions(ctf=true,cpus=1,winsNeeded=3,scoreLimit=1))
  flagGame.human.invulnerable=0f; flagGame.fighters[1].thinkT=100f; detonate(flagGame,flagGame.human,2,2)
  check(flagGame.ctf && !flagGame.deathmatch && flagGame.human.deaths==0); tick(flagGame,60); check(flagGame.human.alive && !flagGame.finished)
@@ -448,12 +500,20 @@ fun main(){
  check(!steal.human.alive && steal.human.carrying==null && enemy.onGround && enemy.cx==4 && enemy.cy==4)
  println("PASS CTF carrier drops flag at death cell rather than starting position")
  steal.flames.clear(); moveTo(steal.fighters[2],4,4); steal.update(.01f); check(enemy.carrier===steal.fighters[2]);
- moveTo(steal.fighters[2],own.cx,own.cy); steal.update(.01f); elapsed(steal,60)
+ val soundsBeforeDelivery=steal.assets.playedSounds.toList()
+ moveTo(steal.fighters[2],own.cx,own.cy); steal.update(.01f)
+ check(steal.captures[0]==1 && steal.assets.playedSounds==soundsBeforeDelivery)
+ println("PASS CTF delivery starts the verdict without an extra pickup cue")
+ elapsed(steal,60)
  check(steal.finished && steal.won && steal.roundWinner==0 && steal.captures[0]==1)
  println("PASS CTF teammate recovers dropped enemy flag and one delivery wins round despite five cups target")
  val both=ctfFixture(); val home=both.bases.first{it.team==0}; val away=both.bases.first{it.team==1}; val foe=both.fighters[1]
  moveTo(both.human,away.cx,away.cy); moveTo(foe,home.cx,home.cy); both.update(.01f)
+ check(both.assets.playedVolumes.filter { it.first == "key_collect" } ==
+     listOf("key_collect" to 1f, "key_collect" to 1f))
  moveTo(both.human,home.cx,home.cy); moveTo(foe,4,3); both.update(.01f)
+ check(both.assets.playedSounds.count { it == "key_collect" } == 2)
+ println("PASS CTF flag pickup plays once at original default gain for distant and local fighters")
  check(both.captures.sum()==0 && home.carrier===foe && away.carrier===both.human)
  println("PASS CTF returning to old flag position while own flag is carried does not score")
  foe.invulnerable=0f; both.flames+=Flame(4,3,"flame_center",both.human); both.update(.01f); both.flames.clear()

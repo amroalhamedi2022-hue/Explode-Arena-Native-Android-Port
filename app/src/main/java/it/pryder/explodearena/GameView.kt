@@ -120,12 +120,13 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
 
     @Volatile private var running = false
     private var thread: Thread? = null
+    private var activityResumed = false
 
     init { holder.addCallback(this) }
 
     // ---------------- ciclo ----------------
-    override fun surfaceCreated(h: SurfaceHolder) { if (game?.paused != true) assets.startMusic(game?.finished != true); startLoop() }
-    override fun surfaceDestroyed(h: SurfaceHolder) = pause()
+    override fun surfaceCreated(h: SurfaceHolder) = startPresentation()
+    override fun surfaceDestroyed(h: SurfaceHolder) = stopPresentation()
 
     override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hgt: Int) {
         synchronized(lock) {
@@ -154,7 +155,15 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         thread = Thread(this, "game-loop").also { it.start() }
     }
 
-    fun pause() {
+    private fun startPresentation() {
+        if (!activityResumed || !holder.surface.isValid || thread != null) return
+        assets.setEffectsForeground(true)
+        if (game?.paused != true) assets.startMusic(game?.finished != true)
+        startLoop()
+    }
+
+    private fun stopPresentation() {
+        assets.setEffectsForeground(false)
         running = false; thread?.join(); thread = null
         synchronized(lock) {
             dpadPointer = -1
@@ -162,8 +171,9 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             assets.pauseMusic()
         }
     }
+    fun pause() { activityResumed = false; stopPresentation() }
     fun release() { pause(); assets.release() }
-    fun resume() { if (holder.surface.isValid) { if (game?.paused != true) assets.startMusic(game?.finished != true); startLoop() } }
+    fun resume() { activityResumed = true; startPresentation() }
 
     override fun run() {
         var last = System.nanoTime()

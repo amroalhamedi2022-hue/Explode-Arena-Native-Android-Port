@@ -633,14 +633,18 @@ class Game(
         }
         val scoringDt = if (domination && options.timeLimit > 0) minOf(dt, timeLeft) else dt
         time += dt
-        // Age only flames that existed before this update, before movement and damage.
+        // Age only visuals that existed before this update, before movement and damage.
         flames.forEach { it.t += dt }
         flames.removeAll { it.t >= FLAME_TIME }
+        effects.forEach { it.t += dt }
+        effects.removeAll { it.t * it.fps >= it.anim.frames }
         updateRegrow(dt)
         for (f in fighters) {
             val x0 = f.x; val y0 = f.y
+            val wasAlive = f.alive
             updateFighter(f, dt)
-            if (f.alive) f.updateVisual(dt, f.moving || f.x != x0 || f.y != y0)
+            // A defeated fighter can teleport to its spawn here without taking a step.
+            if (f.alive) f.updateVisual(dt, wasAlive && (f.moving || f.x != x0 || f.y != y0))
         }
         for (a in aliens) if (a.alive) {
             val x0 = a.x; val y0 = a.y
@@ -670,8 +674,6 @@ class Game(
             val dir = b.carrier?.dir ?: -1
             if (dir != b.lastDirection) { b.lastDirection = dir; b.t = 0f } else b.t += dt
         }
-        effects.forEach { it.t += dt }
-        effects.removeAll { it.t * it.fps >= it.anim.frames }
 
         // danni
         for (f in fighters) {
@@ -733,13 +735,14 @@ class Game(
             val own = bases.first { it.team == f.team }
             val enemy = bases.first { it.team != f.team }
             if (f.carrying != null && own.onGround && own.cx == f.cellX && own.cy == f.cellY) {
+                // The original starts its round-end timer here; no immediate pickup cue.
                 captures[f.team] = 1
-                playAt("bonus", f.x, f.y)
                 return // una sola consegna conclude il round
             }
             if (f.carrying == null && enemy.onGround && enemy.cx == f.cellX && enemy.cy == f.cellY) {
                 enemy.carrier = f; f.carrying = enemy; enemy.t = 0f; enemy.lastDirection = f.dir
-                playAt("key_collect", f.x, f.y)
+                // ARM 0x100379c0–0x10037a10 uses slot 12 at default, non-positional gain.
+                assets.play("key_collect")
             }
         }
     }

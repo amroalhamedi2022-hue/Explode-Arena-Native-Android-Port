@@ -92,10 +92,17 @@ class Assets(context: Context) {
     fun level(i: Int) = Level.load(am, i)
 
     // ---------------- audio ----------------
-    private val pool = SoundPool.Builder().setMaxStreams(8)
+    private val maxEffectStreams = 8
+    private val pool = SoundPool.Builder().setMaxStreams(maxEffectStreams)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build()
     private val sfx = HashMap<String, Int>()
+    private val effects = ForegroundSoundEffects(
+        maxEffectStreams,
+        { id, gain -> pool.play(id, gain, gain, 1, 0, 1f) },
+        pool::stop,
+        pool::release,
+    )
 
     init {
         for (f in am.list("sounds") ?: emptyArray()) {
@@ -109,8 +116,10 @@ class Assets(context: Context) {
 
     fun play(name: String, volume: Float = 1f) {
         val id = sfx[name] ?: return
-        pool.play(id, volume, volume, 1, 0, 1f)
+        effects.play(id, volume)
     }
+
+    fun setEffectsForeground(active: Boolean) = effects.setForeground(active)
 
     // ---------------- musica ----------------
     // PCM del mixer ARM originale; AAC-LC e Ogg come fallback.
@@ -285,6 +294,7 @@ class Assets(context: Context) {
     fun release() {
         if (released) return
         released = true; paused = true
-        audio.post { stopMusicNow(); stopJingleNow(); abandonFocus(); pool.release(); audioThread.quitSafely() }
+        effects.release()
+        audio.post { stopMusicNow(); stopJingleNow(); abandonFocus(); audioThread.quitSafely() }
     }
 }
