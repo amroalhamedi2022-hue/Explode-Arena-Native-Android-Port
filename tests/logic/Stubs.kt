@@ -14,6 +14,7 @@ class Level(val objects:List<Obj>, val gridW:Int=9,val gridH:Int=9, val bonusCha
 class Assets(val fixture:Level, private val enemyAssets: Set<String>? = null) {
  val tiles=Any(); val playerPalettes=List(9){IntArray(16)}
  fun level(i:Int)=fixture
+ fun backdrop(level:Level)=TestBackdrop(level.prerender(tiles))
  fun anim(n:String)=Anim(when(n){"shockwave"->5; "ctf_reappear"->9; "puff"->13; else->32},n)
  fun enemyAnim(n:String)=anim(OriginalCharacterMotion.enemyAtlas(n) { enemyAssets?.contains(it) ?: true })
  fun tintedAnim(n:String,c:Int)=Anim()
@@ -25,4 +26,8 @@ class Assets(val fixture:Level, private val enemyAssets: Set<String>? = null) {
  fun play(n:String,volume:Float=1f,priority:Int=SoundCuePriority.forEffect(n)){
      playedSounds += n; playedVolumes += n to volume; playedPriorities += n to priority
  }
+}
+
+class TestBackdrop(private val bitmap: Bitmap) {
+ fun draw(c: Canvas, p: Paint) = c.drawBitmap(bitmap,0f,0f,p)
 }

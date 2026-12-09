@@ -1,0 +1,65 @@
+package it.pryder.explodearena
+
+import android.content.res.AssetManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import java.io.IOException
+import java.util.Locale
+
+/** Fixed scenery only; destructible bricks and map objects stay in Game's dynamic passes. */
+internal class ArenaBackdrop private constructor(
+    private val raster: Bitmap,
+    private val authored: Boolean,
+    width: Int,
+    height: Int,
+) {
+    private val world = Rect(0, 0, width, height)
+    private val hdPaint = Paint().apply { isFilterBitmap = true }
+
+    fun draw(canvas: Canvas, paint: Paint) {
+        if (authored) canvas.drawBitmap(raster, null, world, hdPaint)
+        else canvas.drawBitmap(raster, 0f, 0f, paint)
+    }
+
+    companion object {
+        fun load(assets: AssetManager, level: Level, stock: TileSet): ArenaBackdrop {
+            val candidate = authored(assets, level)
+            return ArenaBackdrop(candidate ?: level.prerender(stock), candidate != null, level.width, level.height)
+        }
+
+        private fun authored(assets: AssetManager, level: Level): Bitmap? {
+            val sha = level.sourceSha256 ?: return null
+            val spec = ArenaRasterSpec(level.width, level.height, sha)
+            val base = String.format(Locale.ROOT, "levels/hd/lvl%03d", level.index)
+            return try {
+                // Exactly one SHA-256 and optional LF; never decode art that belongs to a different map revision.
+                val bound = assets.open("$base.sha256").use { stream ->
+                    val bytes = ByteArray(66)
+                    var count = 0
+                    while (count < bytes.size) {
+                        val read = stream.read(bytes, count, bytes.size - count)
+                        if (read <= 0) break
+                        count += read
+                    }
+                    bytes.decodeToString(0, count).removeSuffix("\n")
+                }
+                if (sha != bound) return null
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true; inScaled = false }
+                assets.open("$base.png").use { BitmapFactory.decodeStream(it, null, bounds) }
+                if (!spec.accepts(bound, bounds.outWidth, bounds.outHeight) || bounds.outMimeType != "image/png") return null
+                assets.open("$base.png").use { source ->
+                    BitmapFactory.decodeStream(source, null, BitmapFactory.Options().apply {
+                        inScaled = false
+                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                    })
+                }?.let { bitmap ->
+                    if (!bitmap.hasAlpha() && spec.accepts(bound, bitmap.width, bitmap.height)) bitmap
+                    else { bitmap.recycle(); null }
+                }
+            } catch (_: IOException) { null }
+        }
+    }
+}

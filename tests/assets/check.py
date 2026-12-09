@@ -53,6 +53,29 @@ def check_levels():
                 f"{path.name}: spawn is not on a free cell")
     print(f"PASS {len(files)} levels: layers, atlas, collision grids, and spawns")
 
+    # Full-screen static artwork is optional, but no unregistered/misaligned map ships.
+    hd = levels / "hd"
+    if hd.exists():
+        assets = set(hd.iterdir())
+        for candidate in hd.glob("lvl*.png"):
+            original = levels / f"{candidate.stem}.json"
+            binding = candidate.with_suffix(".sha256")
+            require(original.is_file() and binding.is_file(), f"{candidate.name}: no map binding")
+            assets.difference_update((candidate, binding))
+            raw = original.read_bytes()
+            require(binding.read_text().removesuffix("\n") == hashlib.sha256(raw).hexdigest(),
+                    f"{candidate.name}: stale map binding")
+            geometry = json.loads(raw)
+            pw, ph = png_size(candidate)
+            w, h = geometry["width"], geometry["height"]
+            require(any((pw, ph) == (w*d, h*d) for d in (2, 3, 4)) and
+                    max(pw, ph) <= 4096 and pw * ph * 4 <= 16 * 1024 * 1024,
+                    f"{candidate.name}: invalid map raster dimensions")
+            with candidate.open("rb") as image:
+                require(image.read(26)[25:26] == bytes([2]), f"{candidate.name}: expected opaque RGB PNG")
+        require(not assets, f"Unregistered HD maps: {sorted(p.name for p in assets)}")
+
+
 
 def check_animation_strips():
     anim = ASSETS / "anim"

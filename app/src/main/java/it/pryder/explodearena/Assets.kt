@@ -122,6 +122,7 @@ class Assets(context: Context) {
     fun death(color: Int) = tinted("death", color)
 
     fun level(i: Int) = Level.load(am, i)
+    internal fun backdrop(level: Level) = ArenaBackdrop.load(am, level, tiles)
 
     // ---------------- audio ----------------
     private val maxEffectStreams = 8

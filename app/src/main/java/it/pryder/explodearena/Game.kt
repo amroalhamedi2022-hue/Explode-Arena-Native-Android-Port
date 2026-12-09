@@ -1,6 +1,5 @@
 package it.pryder.explodearena
 
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Color
@@ -409,7 +408,7 @@ class Game(
     private val lootRandom by lazy { bonusRandom ?: Random(rnd.nextLong()) }
     private val aiRandom by lazy { aiSessionRandom ?: OriginalRandom(rnd.nextInt()) }
     val level = assets.level(levelIndex)
-    val background: Bitmap = level.prerender(assets.tiles)
+    private val background = assets.backdrop(level)
     val fighters = mutableListOf<Fighter>()
     val bombs = mutableListOf<Bomb>()
     val flames = mutableListOf<Flame>()
@@ -1384,7 +1383,7 @@ class Game(
 
     // ---------------- disegno ----------------
     fun draw(c: Canvas, p: Paint) {
-        c.drawBitmap(background, 0f, 0f, p)
+        background.draw(c, p)
         for (cy in 0 until level.gridH) for (cx in 0 until level.gridW)
             if (level.cell(cx, cy) == Level.BRICK) level.drawBrick(c, assets.tiles, cx, cy, p)
             else if (level.cell(cx, cy) == Level.FREE &&

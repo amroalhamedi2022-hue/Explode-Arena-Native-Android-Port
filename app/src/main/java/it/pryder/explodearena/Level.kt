@@ -59,6 +59,7 @@ class Level(
     val music: Int = 0,
     /** Probabilità di bonus del livello (intestazione originale, offset 0x50). */
     val bonusChance: Int = 59,
+    internal val sourceSha256: String? = null,
 ) {
     fun cell(cx: Int, cy: Int): Int =
         if (cx in 0 until gridW && cy in 0 until gridH) grid[cy * gridW + cx] else WALL
@@ -101,8 +102,8 @@ class Level(
         const val FREE = 0; const val WALL = 1; const val BRICK = 2
 
         fun load(assets: AssetManager, index: Int): Level {
-            val text = assets.open("levels/lvl%03d.json".format(index)).bufferedReader().use { it.readText() }
-            val json = JSONObject(text)
+            val bytes = assets.open(java.lang.String.format(java.util.Locale.ROOT, "levels/lvl%03d.json", index)).use { it.readBytes() }
+            val json = JSONObject(bytes.decodeToString())
             val layers = mutableListOf<Layer>()
             val ja = json.getJSONArray("layers")
             for (i in 0 until ja.length()) {
@@ -123,10 +124,11 @@ class Level(
             val bl = json.getJSONArray("brickLayers")
             val bricks = (0 until bl.length()).map { bl.getInt(it) }.toSet()
             return Level(index, json.getInt("width"), json.getInt("height"), layers, objects,
-                json.getInt("gridW"), json.getInt("gridH"), grid, bricks, json.optInt("music", 0), json.optInt("bonusChance", 59))
+                json.getInt("gridW"), json.getInt("gridH"), grid, bricks, json.optInt("music", 0), json.optInt("bonusChance", 59),
+                ArenaRasterSpec.fingerprint(bytes))
         }
 
-        fun count(assets: AssetManager): Int = assets.list("levels")?.size ?: 0
+        fun count(assets: AssetManager): Int = assets.list("levels")?.count(ArenaRasterSpec::isLevelFilename) ?: 0
 
         /** Livelli 0-17: avventura (chiavi, cancelli, uscita). Livelli 18-40: arene per la battaglia. */
         val ADVENTURE_LEVELS = ArenaCatalog.adventure
