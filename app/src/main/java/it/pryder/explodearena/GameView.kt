@@ -25,7 +25,7 @@ import kotlin.math.roundToInt
  */
 class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback, Runnable {
 
-    private enum class Screen { SPLASH, MAIN, SELECT, MODES, OPTIONS, SETTINGS, CREDITS, HELP, PLAY }
+    private enum class Screen { SPLASH, MAIN, SELECT, MODES, OPTIONS, ARCADE_LEVELS, SETTINGS, CREDITS, HELP, PLAY }
 
     private class Button(val rect: RectF, val label: String, val color: Int, val action: () -> Unit)
 
@@ -226,6 +226,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                         Screen.MODES -> drawModes(canvas)
                         Screen.SETTINGS, Screen.CREDITS, Screen.HELP -> drawInfoMenu(canvas)
                         Screen.OPTIONS -> drawOptions(canvas)
+                        Screen.ARCADE_LEVELS -> drawArcadeLevels(canvas)
                         Screen.PLAY -> drawPlay(canvas)
                     }
                     if (sliding) { canvas.restore(); buttons.clear() }
@@ -519,12 +520,56 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         buttons += Button(r, "", 0, action)
     }
 
+    private fun drawArcadeLevels(c: Canvas) {
+        originalBg(c, 3)
+        originalText(c, "ARCADE STAGES", 88f, 11f, fontCyan)
+        originalText(c, "${arcadeProgress.completedCount}/${ArenaCatalog.adventure.size} CLEARED",
+            88f, 26f, fontSmall, .85f)
+        val suggested = arcadeProgress.suggestedIndex()
+        for (index in ArenaCatalog.adventure.indices) {
+            val card = ArcadeStageLayout.card(index)
+            val cleared = arcadeProgress.isCleared(index)
+            val selected = index == levelIndex
+            val next = index == suggested && !arcadeProgress.complete
+            val left = card.left.toFloat(); val top = card.top.toFloat()
+            val right = card.right.toFloat(); val bottom = card.bottom.toFloat()
+            fill.color = when {
+                selected -> Color.rgb(41, 66, 101)
+                cleared -> Color.rgb(21, 69, 48)
+                else -> Color.rgb(26, 28, 55)
+            }
+            c.drawRoundRect(mx(left), my(top), mx(right), my(bottom), 3f * ms, 3f * ms, fill)
+            fill.color = when {
+                selected -> Color.rgb(151, 221, 255)
+                next -> Color.rgb(230, 173, 63)
+                else -> Color.rgb(76, 82, 115)
+            }
+            fill.strokeWidth = ms
+            fill.style = Paint.Style.STROKE
+            c.drawRoundRect(mx(left), my(top), mx(right), my(bottom), 3f * ms, 3f * ms, fill)
+            fill.style = Paint.Style.FILL
+            originalText(c, (index + 1).toString(), card.centerX, top + 2f,
+                if (selected || next) fontBig else fontPink, .72f, 43f)
+            if (cleared) originalText(c, "CLEAR", card.centerX, top + 12f, fontSmall, .61f, 43f)
+            else if (next) originalText(c, "NEXT", card.centerX, top + 12f, fontSmall, .61f, 43f)
+            hit(left, top, right, bottom) {
+                levelIndex = card.index
+                assets.play("menu_select")
+                go(Screen.OPTIONS)
+            }
+        }
+        originalText(c, "BACK", 30f, 192f, fontPink, .8f)
+        hit(0f, 190f, 64f, 208f) { assets.play("menu_abort"); go(Screen.OPTIONS) }
+    }
+
     // ---------------- opzioni della partita multiplayer ----------------
     private fun drawOptions(c: Canvas) {
         if (mode == Mode.ADVENTURE) {
             originalBg(c, 3)
             originalText(c, "ARCADE", 88f, 12f, fontCyan)
             val list = levelList()
+            originalText(c, "SELECT STAGE", 88f, 123f, fontCyan, .85f, 110f)
+            hit(33f, 118f, 143f, 137f) { assets.play("menu_select"); go(Screen.ARCADE_LEVELS) }
             label(c, "LIVELLO ${levelIndex + 1}/${list.size}", 88f, 151f, 8f)
             val progress = if (arcadeProgress.isCleared(levelIndex)) "CLEARED" else "PROGRESS"
             originalText(c, "$progress ${arcadeProgress.completedCount}/${list.size}", 88f, 166f, fontSmall, .8f)
@@ -984,7 +1029,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                 arcadeNext == ArcadeProgress.Continuation.LEVEL_SELECT -> {
                     game = null
                     levelIndex = arcadeProgress.suggestedIndex()
-                    go(Screen.OPTIONS)
+                    go(Screen.ARCADE_LEVELS)
                     assets.startMusic()
                 }
                 seriesMode -> if (series.advance(g.options.winsNeeded) != null) startGame()
@@ -1076,6 +1121,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             Screen.SELECT, Screen.SETTINGS, Screen.CREDITS, Screen.HELP -> { assets.play("menu_abort"); go(Screen.MAIN); true }
             Screen.MODES -> { assets.play("menu_abort"); go(Screen.SELECT); true }
             Screen.OPTIONS -> { assets.play("menu_abort"); go(Screen.MODES); true }
+            Screen.ARCADE_LEVELS -> { assets.play("menu_abort"); go(Screen.OPTIONS); true }
             Screen.SPLASH -> { go(Screen.MAIN); true }
             Screen.MAIN -> false
         }

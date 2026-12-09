@@ -91,6 +91,18 @@ internal fun testBundledMaps(path: String) {
     check(deathMaps == 4 && creatureDeaths == 12)
     println("PASS $creatureDeaths type 8 creature deaths use atlas 3 on all $deathMaps bundled Arcade maps that spawn them")
 
+    val campaign = ArcadeProgress(ArenaCatalog.adventure.size)
+    var walked = 0
+    var blasted = 0
+    for ((index, id) in ArenaCatalog.adventure.withIndex()) {
+        val (steps, bombs) = checkArcadeCampaignLevel(id, maps.getValue(id).level())
+        walked += steps
+        blasted += bombs
+        check(campaign.recordOutcome(index, true))
+    }
+    check(campaign.complete && ArcadeProgress(ArenaCatalog.adventure.size, campaign.completedMask).complete)
+    println("PASS Arcade complete campaign: 18 bundled maps, $walked walked tiles, $blasted detonations, real keys, doors, exits and persisted completion model")
+
     val ctfDetonations = ArenaCatalog.ctf.map { id -> checkCtfPlaythrough(id, maps.getValue(id)::level) }
     check(ctfDetonations.count { it > 0 } >= 10)
     println("PASS CTF played through ${ctfDetonations.size} bundled maps: real movement, ${ctfDetonations.sum()} brick-clearing detonations, pickups, deliveries and winner results")
