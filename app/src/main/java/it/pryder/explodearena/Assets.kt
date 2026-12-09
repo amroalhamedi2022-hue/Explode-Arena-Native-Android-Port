@@ -19,22 +19,36 @@ import org.json.JSONObject
 class Anim(val bitmap: Bitmap, val w: Int, val h: Int, val frames: Int, val ax: Int, val ay: Int) {
     private val src = Rect()
     private val dst = Rect()
+    private val strip = SpriteStrip(w, h, frames)
+    private val density = requireNotNull(strip.density(bitmap.width, bitmap.height)) { "Invalid sprite dimensions" }
+    private val upscaledPaint by lazy { Paint() }
+
+    private fun setSource(frame: Int) {
+        val left = strip.frame(frame) * w * density
+        src.set(left, 0, left + w * density, h * density)
+    }
+
+    private fun rasterPaint(paint: Paint): Paint {
+        if (density == 1) return paint
+        return upscaledPaint.apply {
+            set(paint)
+            isFilterBitmap = true
+        }
+    }
 
     /** Disegna il frame con l'ancoraggio sul punto (x, y) del livello. */
     fun draw(c: Canvas, frame: Int, x: Float, y: Float, paint: Paint) {
-        val f = ((frame % frames) + frames) % frames
-        src.set(f * w, 0, f * w + w, h)
+        setSource(frame)
         val left = (x - ax).toInt()
         val top = (y - ay).toInt()
         dst.set(left, top, left + w, top + h)
-        c.drawBitmap(bitmap, src, dst, paint)
+        c.drawBitmap(bitmap, src, dst, rasterPaint(paint))
     }
 
     /** Disegna il frame scalato dentro un rettangolo dello schermo (per i menu). */
     fun drawIn(c: Canvas, frame: Int, out: Rect, paint: Paint) {
-        val f = ((frame % frames) + frames) % frames
-        src.set(f * w, 0, f * w + w, h)
-        c.drawBitmap(bitmap, src, out, paint)
+        setSource(frame)
+        c.drawBitmap(bitmap, src, out, rasterPaint(paint))
     }
 }
 
@@ -51,9 +65,24 @@ class Assets(context: Context) {
 
     fun anim(name: String, metaKey: String = name): Anim = cache.getOrPut(name) {
         val m = meta.getJSONObject(metaKey)
-        val bmp = am.open("anim/$name.png").use { BitmapFactory.decodeStream(it) }
-        Anim(bmp, m.getInt("w"), m.getInt("h"), m.getInt("frames"), m.getInt("ax"), m.getInt("ay"))
+        val strip = SpriteStrip(m.getInt("w"), m.getInt("h"), m.getInt("frames"))
+        val override = if (name == "bomb" && metaKey == name) hdBomb(strip) else null
+        val bmp = override ?: am.open("anim/$name.png").use { BitmapFactory.decodeStream(it) }
+        Anim(bmp, strip.width, strip.height, strip.frames, m.getInt("ax"), m.getInt("ay"))
     }
+
+    // Only the audited normal-bomb override is enabled. Bound dimensions before decode.
+    private fun hdBomb(strip: SpriteStrip): Bitmap? = try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true; inScaled = false }
+        am.open("anim/hd/bomb.png").use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (strip.density(bounds.outWidth, bounds.outHeight) != 8) null
+        else am.open("anim/hd/bomb.png").use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false })
+        }?.let { bmp ->
+            if (strip.density(bmp.width, bmp.height) == 8) bmp
+            else { bmp.recycle(); null }
+        }
+    } catch (_: java.io.IOException) { null }
 
     private val animationFiles by lazy { am.list("anim").orEmpty().toHashSet() }
 

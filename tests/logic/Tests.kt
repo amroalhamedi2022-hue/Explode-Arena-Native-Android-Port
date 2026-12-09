@@ -946,6 +946,12 @@ fun main(args: Array<String>){
  }
  println("PASS Arcade type 8 draws the original nine-frame reverse death for exactly 18 ticks; other enemy graphics and single sound cue are unchanged")
 
+ val bombStrip = SpriteStrip(16, 16, 3)
+ check(bombStrip.density(48, 16) == 1 && bombStrip.density(384, 128) == 8)
+ check(bombStrip.density(384, 64) == null && bombStrip.density(385, 128) == null)
+ check(bombStrip.density(432, 144) == null && bombStrip.density(-1, -1) == null)
+ check(listOf(-1, 0, 1, 2, 3, Int.MIN_VALUE).map(bombStrip::frame) == listOf(2, 0, 1, 2, 0, 1))
+ println("PASS HD sprite density preserves stock frame layout and rejects malformed rasters")
  testBlastForecast()
  testArcadeProgress()
  testFixedArenaClock()

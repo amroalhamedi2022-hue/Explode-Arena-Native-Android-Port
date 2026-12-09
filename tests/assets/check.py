@@ -77,6 +77,10 @@ def check_animation_strips():
     state = next(record for record in records if record["id"] == 8)["states"][8]
     require(state["animation"] == 3 and [c for c in state["commands"] if c[3] == 1] == [[0, 8, 1, 1]],
             "Arcade type 8 original death frame order changed")
+    bomb = meta["bomb"]
+    hd_bomb = anim / "hd" / "bomb.png"
+    require(png_size(hd_bomb) == (bomb["w"] * bomb["frames"] * 8, bomb["h"] * 8)
+            and (bomb["ax"], bomb["ay"]) == (8, 8), "HD bomb geometry or pivot mismatch")
     print(f"PASS {len(files)} bundled animation strips: dimensions, pivots, and required assets")
 
 

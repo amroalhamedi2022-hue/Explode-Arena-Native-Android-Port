@@ -72,6 +72,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private var optRegrow = 1    // impostazione originale 0x6B: ricrescita dei blocchi
 
     private val menuBomb = assets.anim("menu_bomb")
+    private val gameplayBomb by lazy { assets.anim("bomb") }
     // font originali: grande dorato e piccolo bianco
     private val fontBig = OriginalBitmapText(context.assets, "menu_1")
     private val fontSmall = OriginalBitmapText(context.assets, "menu_0")
@@ -977,7 +978,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         // Action controls remain independent of the stick pointer.
         val (bombX, bombY, bombR) = touchControls.bomb
         val s = (bombR * 1.6f).toInt()
-        menuBomb.drawIn(c, ((t * 3).toInt()) % 2,
+        gameplayBomb.drawIn(c, (t * 3).toInt(),
             Rect((bombX - s / 2).toInt(), (bombY - s / 2).toInt(),
                 (bombX + s / 2).toInt(), (bombY + s / 2).toInt()), pixel)
         if (enabled && g.human.remote) {
