@@ -123,6 +123,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     @Volatile private var running = false
     private var thread: Thread? = null
     private var activityResumed = false
+    private val arenaClock = FixedArenaClock()
 
     init { holder.addCallback(this) }
 
@@ -162,6 +163,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         assets.setEffectsForeground(false)
         running = false; thread?.join(); thread = null
         synchronized(lock) {
+            arenaClock.reset()
             resetJoystick()
             game?.human?.let { it.wantBomb = false; it.wantDetonate = false }
             assets.pauseMusic()
@@ -175,19 +177,24 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         var last = System.nanoTime()
         while (running) {
             val now = System.nanoTime()
-            val dt = ((now - last) / 1_000_000_000f).coerceAtMost(0.05f)
+            val elapsedNanos = now - last
+            val dt = (elapsedNanos / 1_000_000_000f).coerceIn(0f, 0.05f)
             last = now
             val canvas = holder.lockCanvas() ?: continue
             try {
                 synchronized(lock) {
                     if (game?.paused != true) { t += dt; screenT += dt }
-                    if (screen == Screen.PLAY) game?.let {
-                        if (!it.finished) it.update(dt)
-                        if (!it.human.alive || !it.acceptsCommands) resetJoystick()
-                        if (it.finished && !resultAnnounced) {
+                    val match = game.takeIf { screen == Screen.PLAY }
+                    val steps = arenaClock.consume(elapsedNanos, match != null && !match.finished && !match.paused)
+                    match?.let { activeGame ->
+                        repeat(steps) {
+                            activeGame.update(FixedArenaClock.STEP_SECONDS)
+                            if (!activeGame.human.alive || !activeGame.acceptsCommands) resetJoystick()
+                        }
+                        if (activeGame.finished && !resultAnnounced) {
                             resultAnnounced = true
-                            if (it.mode == Mode.BATTLE) series.record(it.roundWinner)
-                            assets.playJingle(if (it.won) "vittoria" else "sconfitta")
+                            if (activeGame.mode == Mode.BATTLE) series.record(activeGame.roundWinner)
+                            assets.playJingle(if (activeGame.won) "vittoria" else "sconfitta")
                         }
                     }
                     buttons.clear()
@@ -603,6 +610,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         buttons.clear()
         val g = Game(assets, mode, levelList()[levelIndex], CHARS[charIndex], color, options(), aiSessionRandom = aiSessionRandom)
         game = g
+        arenaClock.reset()
         resultAnnounced = false
         screen = Screen.PLAY; screenT = 0f; resetJoystick()
         assets.play("menu_select")
@@ -823,6 +831,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         val g = game ?: return
         if (g.roundConcluded) return
         buttons.clear(); resetJoystick()
+        arenaClock.reset()
         g.setPaused(!g.paused)
         if (g.paused) assets.pauseMusic() else assets.startMusic()
         assets.play("menu_select")

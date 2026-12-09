@@ -104,7 +104,7 @@ object Original {
      * (impostazione 0x6D: 0 = infinito, 1984/3904/5824 passi = (60/120/180 + 2) x 32,
      * contatore che scala di 1 per passo e aggiorna l'HUD ogni 32 passi; 0x18b70, 0x54c30).
      */
-    const val TICKS_PER_SECOND = 32f
+    const val TICKS_PER_SECOND = 1f / FixedArenaClock.STEP_SECONDS
     // Windows CE: 0x22d68-0x22da4, global counter & 15; 0x298d4-0x298dc.
     const val DOMINATION_TICKS = 16
     const val DOMINATION_LIMIT = 1000
