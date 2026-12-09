@@ -1406,7 +1406,7 @@ class Game(
         for (w in drawables) {
             if (w is Alien) {
                 val clip = OriginalCharacterMotion.enemyMovement(w.creatureType, w.dir, w.visualMoving)
-                assets.anim(clip.asset).draw(c, clip.at(w.visualT), w.x, w.y - OriginalCharacterMotion.enemyYOffset(w.creatureType), p)
+                assets.enemyAnim(clip.asset).draw(c, clip.at(w.visualT), w.x, w.y - OriginalCharacterMotion.enemyYOffset(w.creatureType), p)
             } else if (w is Fighter) {
                 if (!w.alive) {
                     if (ctf && w.reappearT >= 0f) {

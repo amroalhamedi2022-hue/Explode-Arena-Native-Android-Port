@@ -52,6 +52,11 @@ class Assets(context: Context) {
         Anim(bmp, m.getInt("w"), m.getInt("h"), m.getInt("frames"), m.getInt("ax"), m.getInt("ay"))
     }
 
+    private val animationFiles by lazy { am.list("anim").orEmpty().toHashSet() }
+
+    fun enemyAnim(name: String): Anim =
+        anim(OriginalCharacterMotion.enemyAtlas(name) { "$it.png" in animationFiles })
+
     // ---------------- colori dei personaggi ----------------
     // Gli sprite dei personaggi sono mappe di indici (canale rosso = 0..15) nella palette
     // del giocatore: come nell'originale, 9 palette multicolore (menu.npp, righe 16-24).

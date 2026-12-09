@@ -1,0 +1,75 @@
+"""Check the asset contracts consumed by Level.load, TileSet.draw, and Anim.draw."""
+import json
+import struct
+from pathlib import Path
+
+ASSETS = Path(__file__).resolve().parents[2] / "app/src/main/assets"
+
+
+def png_size(path):
+    with path.open("rb") as stream:
+        header = stream.read(24)
+    if len(header) != 24 or header[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR":
+        raise ValueError(f"{path.name}: invalid PNG header")
+    return struct.unpack(">II", header[16:24])
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def check_levels():
+    levels = ASSETS / "levels"
+    files = sorted(levels.glob("*.json"))
+    require([p.name for p in files] == [f"lvl{i:03}.json" for i in range(41)],
+            "Expected all 41 original level IDs")
+    tile_width, tile_height = png_size(ASSETS / "tiles_arena.png")
+    require(tile_width >= 8 and tile_height >= 8 and tile_width % 8 == tile_height % 8 == 0,
+            "Arena atlas must be an 8-pixel tile grid")
+    tile_count = (tile_width // 8) * (tile_height // 8)
+    for i, path in enumerate(files):
+        data = json.loads(path.read_text())
+        w, h = data["gridW"], data["gridH"]
+        grid, layers = data["grid"], data["layers"]
+        require(w > 0 and h > 0 and len(grid) == w*h and set(grid) <= {0, 1, 2},
+                f"{path.name}: invalid collision grid")
+        bricks = data["brickLayers"]
+        require(len(set(bricks)) == len(bricks) and all(0 <= b < len(layers) for b in bricks),
+                f"{path.name}: invalid destructible layer index")
+        for j, layer in enumerate(layers):
+            require(layer["w"] >= 0 and layer["h"] >= 0
+                    and len(layer["tiles"]) == layer["w"]*layer["h"],
+                    f"{path.name}: layer {j} tile count")
+            require(all(v == -1 or (v >= 0 and (v & 0xFFF) < tile_count)
+                        for v in layer["tiles"]), f"{path.name}: layer {j} atlas index")
+        spawns = [(o["x"]//16, o["y"]//16) for o in data["objects"] if o["kind"] == 63]
+        expected = 1 if i < 18 else 2 if i in (20, 38) else 4
+        require(len(spawns) == len(set(spawns)) == expected, f"{path.name}: spawn count")
+        require(all(0 <= x < w and 0 <= y < h and grid[y*w+x] == 0 for x,y in spawns),
+                f"{path.name}: spawn is not on a free cell")
+    print(f"PASS {len(files)} levels: layers, atlas, collision grids, and spawns")
+
+
+def check_animation_strips():
+    anim = ASSETS / "anim"
+    meta = json.loads((anim / "meta.json").read_text())
+    required = {"worm", "alien", "alien_big", "beetle", "bomb", "flag", "base_a", "base_b"}
+    present = set()
+    files = sorted(anim.glob("*.png"))
+    for path in files:
+        stem = path.stem.removesuffix("_idx")
+        require(stem in meta, f"{path.name}: missing animation metadata")
+        frame = meta[stem]
+        w, h, count = (frame[k] for k in ("w", "h", "frames"))
+        require(w > 0 and h > 0 and count > 0 and 0 <= frame["ax"] <= w and 0 <= frame["ay"] <= h,
+                f"{path.name}: invalid frame size, count, or anchor")
+        require(png_size(path) == (w*count, h), f"{path.name}: dimensions differ from metadata")
+        present.add(stem)
+    require(required <= present, f"Missing runtime animation strips: {sorted(required - present)}")
+    print(f"PASS {len(files)} bundled animation strips: dimensions, pivots, and required assets")
+
+
+if __name__ == "__main__":
+    check_levels()
+    check_animation_strips()

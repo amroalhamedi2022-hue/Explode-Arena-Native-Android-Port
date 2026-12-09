@@ -11,10 +11,11 @@ class Level(val objects:List<Obj>, val gridW:Int=9,val gridH:Int=9, val bonusCha
  fun drawBrick(c:Canvas,t:Any,x:Int,y:Int,p:Paint){drawnBricks += x to y}
  companion object { const val CELL=16; const val FREE=0; const val WALL=1; const val BRICK=2 }
 }
-class Assets(val fixture:Level) {
+class Assets(val fixture:Level, private val enemyAssets: Set<String>? = null) {
  val tiles=Any(); val playerPalettes=List(9){IntArray(16)}
  fun level(i:Int)=fixture
  fun anim(n:String)=Anim(if(n=="shockwave") 5 else 32,n)
+ fun enemyAnim(n:String)=anim(OriginalCharacterMotion.enemyAtlas(n) { enemyAssets?.contains(it) ?: true })
  fun tintedAnim(n:String,c:Int)=Anim()
  fun death(c:Int)=Anim()
  fun character(n:String,c:Int)=Anim()

@@ -164,6 +164,21 @@ internal object OriginalCharacterMotion {
             clip("enemy_11", r(4,7,2,1)),
         ),
     )
+    // Some distributions bundle only the earlier, layout-compatible creature atlases.
+    // Keep original clip frames, timing and anchors; prefer the exact atlas when supplied.
+    private val legacyEnemyAtlas = mapOf(
+        "enemy_4" to "worm", "enemy_5" to "worm",
+        "enemy_6" to "alien", "enemy_7" to "alien", "enemy_8" to "alien_big",
+        "enemy_9" to "alien", "enemy_10" to "beetle", "enemy_11" to "beetle",
+    )
+
+    fun enemyAtlas(asset: String, hasAtlas: (String) -> Boolean): String {
+        if (hasAtlas(asset)) return asset
+        val fallback = legacyEnemyAtlas[asset]
+        check(fallback != null && hasAtlas(fallback)) { "Missing creature atlas: $asset" }
+        return fallback
+    }
+
     private val enemySpeeds = intArrayOf(179,179,281,307,332,256,128,128)
     fun enemySpeed(type: Int): Float = enemySpeeds[(type.takeIf { it in 4..11 } ?: 7)-4] / 256f * Original.TICKS_PER_SECOND
     // Original renderer 0x1002e768-0x1002e778 subtracts 4 from Y.

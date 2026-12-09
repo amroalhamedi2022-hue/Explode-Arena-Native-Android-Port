@@ -698,6 +698,17 @@ fun main(){
  check((4..11).all { typ -> scene.spriteCalls.any { it.first=="enemy_$typ" } })
  println("PASS each original arcade enemy draws its own atlas")
 
+ val bundledNames=setOf("worm", "alien", "alien_big", "beetle")
+ val fallbackScene=android.graphics.Canvas()
+ Game(Assets(Level(listOf(obj(63,2,2))+originalEnemies),bundledNames),Mode.ADVENTURE,0,"worker",0)
+     .draw(fallbackScene,android.graphics.Paint())
+ check(fallbackScene.spriteCalls.map{it.first}.filter{it in bundledNames}.groupingBy{it}.eachCount() ==
+     mapOf("worm" to 2, "alien" to 3, "alien_big" to 1, "beetle" to 2))
+ check(OriginalCharacterMotion.enemyAtlas("enemy_7") { it in bundledNames || it=="enemy_7" }=="enemy_7")
+ check(runCatching { OriginalCharacterMotion.enemyAtlas("enemy_7") { false } }.isFailure)
+ println("PASS Arcade draws all eight creatures when only the four shipped legacy atlases are present")
+
+
  check((4..11).map(OriginalCharacterMotion::enemyController)==listOf(2,2,3,3,5,3,4,4))
  check(OriginalCharacterMotion.enemyPatrolDirection(UP,200){true}==UP)
  check(OriginalCharacterMotion.enemyPatrolDirection(UP,63){true}==RIGHT)
