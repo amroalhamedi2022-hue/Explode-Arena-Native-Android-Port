@@ -7,8 +7,11 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.SoundPool
+import android.os.Build
 import android.util.Log
 import org.json.JSONObject
 
@@ -127,18 +130,20 @@ class Assets(context: Context) {
     private val audioThread = android.os.HandlerThread("explode-audio").apply { start() }
     private val audio = android.os.Handler(audioThread.looper)
     private val cacheDir = context.cacheDir
-    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val musicAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
+        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
     private var music: MediaPlayer? = null
     private var currentTrack = ""
     @Volatile private var wantedTrack = "menu"
+    @Volatile private var loopWanted = true
     private var jingle: MediaPlayer? = null
     @Volatile private var paused = true
     @Volatile private var released = false
-    private val focusListener = android.media.AudioManager.OnAudioFocusChangeListener { change ->
-        Log.d("ExplodeArena", "audio focus change: $change")
-    }
-    private var hasFocus = false
+    private val focus = MusicFocus()
+    private var abandonPlatformFocus: (() -> Unit)? = null
 
+    private fun mayPlayMusic() = !released && !paused && musicOn
     @Volatile var musicOn = true
         set(v) {
             field = v
@@ -151,26 +156,28 @@ class Assets(context: Context) {
     /** Seleziona il brano senza riattivare l'audio durante una pausa dell'Activity. */
     fun playMusic(track: String) {
         wantedTrack = track
+        loopWanted = true
         if (!released) audio.post { syncMusic() }
     }
 
     private fun syncMusic() {
-        if (released || !musicOn || paused) return
+        if (!mayPlayMusic() || !loopWanted || !requestFocus()) return
         val track = wantedTrack
         val mp = music
         if (mp != null && currentTrack == track) {
             if (isPlaying(mp)) return
-            try { requestFocus(); mp.start(); return } catch (_: IllegalStateException) { /* reopen below */ }
+            try { mp.start(); return } catch (_: IllegalStateException) { /* reopen below */ }
         }
         stopJingleNow()
         stopMusicNow()
-        requestFocus()
         music = openTrack(track, true)
         currentTrack = if (music != null) track else ""
+        if (music == null) abandonFocus()
     }
 
     fun startMusic(resumeTrack: Boolean = true) {
         if (released) return
+        loopWanted = resumeTrack
         paused = false
         if (resumeTrack) audio.post { syncMusic() }
     }
@@ -178,11 +185,13 @@ class Assets(context: Context) {
     /** Jingle breve: non riavvia la musica del livello al termine. */
     fun playJingle(name: String) {
         if (released) return
+        loopWanted = false
         audio.post {
+            if (loopWanted) return@post // a newer scene superseded the result
             stopMusicNow(); stopJingleNow()
-            if (!musicOn || paused || released) return@post
-            requestFocus()
+            if (!mayPlayMusic() || !requestFocus()) return@post
             jingle = openTrack(name, false)
+            if (jingle == null) abandonFocus()
         }
     }
 
@@ -191,23 +200,75 @@ class Assets(context: Context) {
     private fun isPlaying(mp: MediaPlayer) = try { mp.isPlaying } catch (e: IllegalStateException) { false }
 
     @Suppress("DEPRECATION")
-    private fun requestFocus() {
-        if (hasFocus) return
+    private fun requestFocus(): Boolean = focus.acquire { token ->
+        val listener = AudioManager.OnAudioFocusChangeListener { change ->
+            audio.post { onFocusChange(token, change) }
+        }
         try {
-            val result = audioManager.requestAudioFocus(focusListener, android.media.AudioManager.STREAM_MUSIC,
-                android.media.AudioManager.AUDIOFOCUS_GAIN)
-            hasFocus = result == android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-            Log.i("ExplodeArena", "audio focus=$result")
-        } catch (e: Exception) { Log.w("ExplodeArena", "focus audio non ottenuto", e) }
+            val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(musicAttributes)
+                    .setOnAudioFocusChangeListener(listener, audio)
+                    .setWillPauseWhenDucked(true)
+                    .build()
+                audioManager.requestAudioFocus(request).also {
+                    if (it == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                        abandonPlatformFocus = { audioManager.abandonAudioFocusRequest(request) }
+                    }
+                }
+            } else {
+                audioManager.requestAudioFocus(listener, AudioManager.STREAM_MUSIC,
+                    AudioManager.AUDIOFOCUS_GAIN).also {
+                    if (it == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                        abandonPlatformFocus = { audioManager.abandonAudioFocus(listener) }
+                    }
+                }
+            }
+            result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        } catch (e: Exception) {
+            Log.w("ExplodeArena", "Could not acquire music focus", e)
+            false
+        }
     }
 
-    @Suppress("DEPRECATION")
-    private fun abandonFocus() {
-        if (!hasFocus) return
-        try { audioManager.abandonAudioFocus(focusListener) } catch (e: Exception) {
-            Log.w("ExplodeArena", "rilascio audio focus", e)
+    private fun onFocusChange(token: Long, change: Int) {
+        val signal = when (change) {
+            AudioManager.AUDIOFOCUS_GAIN -> MusicFocus.Signal.GAIN
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK ->
+                MusicFocus.Signal.TEMPORARY_LOSS
+            AudioManager.AUDIOFOCUS_LOSS -> MusicFocus.Signal.PERMANENT_LOSS
+            else -> return
         }
-        hasFocus = false
+        when (focus.receive(token, signal)) {
+            MusicFocus.Action.NONE -> Unit
+            MusicFocus.Action.PAUSE -> {
+                try { music?.let { if (isPlaying(it)) it.pause() } }
+                catch (_: IllegalStateException) { stopMusicNow() }
+                try { jingle?.let { if (isPlaying(it)) it.pause() } }
+                catch (_: IllegalStateException) { stopJingleNow() }
+            }
+            MusicFocus.Action.STOP -> {
+                stopMusicNow(); stopJingleNow(); abandonFocus()
+            }
+            MusicFocus.Action.RESUME -> if (mayPlayMusic()) {
+                if (loopWanted) syncMusic() else {
+                    val mp = jingle
+                    if (mp != null) {
+                        try { if (!isPlaying(mp)) mp.start() }
+                        catch (_: IllegalStateException) { stopJingleNow(); abandonFocus() }
+                    } else abandonFocus()
+                }
+            }
+        }
+    }
+
+    private fun abandonFocus() {
+        focus.clear()
+        val releaseFocus = abandonPlatformFocus
+        abandonPlatformFocus = null
+        try { releaseFocus?.invoke() } catch (e: Exception) {
+            Log.w("ExplodeArena", "Could not release music focus", e)
+        }
     }
 
     private fun openTrack(track: String, loop: Boolean): MediaPlayer? {
@@ -227,8 +288,7 @@ class Assets(context: Context) {
         return try {
             val mp = MediaPlayer()
             player = mp
-            mp.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+            mp.setAudioAttributes(musicAttributes)
             if (useCache) {
                 val file = java.io.File(cacheDir, "ea_v015_" + path.substringAfterLast('/'))
                 am.open(path).use { input -> file.outputStream().use { input.copyTo(it) } }
@@ -244,14 +304,14 @@ class Assets(context: Context) {
             mp.setOnErrorListener { p, what, extra ->
                 Log.e("ExplodeArena", "errore musica $path ($what/$extra)")
                 // Callback sullo stesso Looper. Non riavviare ricorsivamente un asset guasto.
-                if (music === p) { music = null; currentTrack = ""; p.release() }
-                else if (jingle === p) { jingle = null; p.release() }
+                if (music === p) { music = null; currentTrack = ""; p.release(); abandonFocus() }
+                else if (jingle === p) { jingle = null; p.release(); abandonFocus() }
                 true
             }
             if (!loop) mp.setOnCompletionListener { p ->
-                if (jingle === p) { jingle = null; p.release() }
+                if (jingle === p) { jingle = null; p.release(); abandonFocus() }
             }
-            if (paused || released || !musicOn) { mp.release(); return null }
+            if (!mayPlayMusic() || !focus.granted || loop != loopWanted) { mp.release(); return null }
             // La velocità deve essere indipendente dal clock della simulazione.
             // Nessuna correzione arbitraria del tempo del modulo originale.
             try { mp.playbackParams = mp.playbackParams.setSpeed(1.0f).setPitch(1.0f) }

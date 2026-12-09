@@ -1,6 +1,6 @@
 package it.pryder.explodearena
 fun obj(k:Int,x:Int,y:Int,key:Int=0,exit:Boolean=false,id:Int=0)=Obj(k,x*16+8,y*16+8,key,exit,id)
-fun main(){
+fun main(args: Array<String>){
  val g=Game(Assets(Level(listOf(obj(63,2,2),obj(69,3,2,1,true)))),Mode.ADVENTURE,0,"worker",0)
  g.human.range=4; g.placeBomb(g.human); g.bombs.single().timer=0f; g.update(.01f)
  check(g.flames.none{it.cy==2&&it.cx>=3}); println("PASS closed door blocks explosion")
@@ -239,6 +239,33 @@ fun main(){
  sfx.setForeground(true); sfx.play(4,1f)
  check(started.last() == (4 to 1f) && started.size == 5 && stopped.last() == 104 && closed == 1)
  println("PASS sound effects stop on Android background and do not replay after resume or release")
+
+ val focus = MusicFocus()
+ var denied = -1L
+ check(!focus.acquire { denied=it; false })
+ check(focus.receive(denied,MusicFocus.Signal.GAIN)==MusicFocus.Action.NONE && !focus.granted)
+ var owner = -1L
+ check(focus.acquire { owner=it; true } && focus.granted)
+ check(focus.receive(owner,MusicFocus.Signal.TEMPORARY_LOSS)==MusicFocus.Action.PAUSE && !focus.granted)
+ check(!focus.acquire { error("A temporary loss must wait for the same request") })
+ check(focus.receive(owner,MusicFocus.Signal.TEMPORARY_LOSS)==MusicFocus.Action.NONE)
+ check(focus.receive(owner,MusicFocus.Signal.GAIN)==MusicFocus.Action.RESUME && focus.granted)
+ check(focus.receive(owner,MusicFocus.Signal.GAIN)==MusicFocus.Action.NONE)
+ check(focus.receive(owner,MusicFocus.Signal.PERMANENT_LOSS)==MusicFocus.Action.STOP && !focus.granted)
+ check(focus.receive(owner,MusicFocus.Signal.GAIN)==MusicFocus.Action.NONE)
+ println("PASS music focus blocks denied playback, pauses transient loss, and ignores gain after permanent loss")
+ var background = -1L
+ check(focus.acquire { background=it; true })
+ focus.receive(background,MusicFocus.Signal.TEMPORARY_LOSS)
+ focus.clear()
+ var resumed = -1L
+ check(focus.acquire { resumed=it; true } && resumed!=background)
+ check(focus.receive(background,MusicFocus.Signal.PERMANENT_LOSS)==MusicFocus.Action.NONE && focus.granted)
+ check(focus.receive(resumed,MusicFocus.Signal.TEMPORARY_LOSS)==MusicFocus.Action.PAUSE)
+ focus.clear()
+ check(focus.receive(resumed,MusicFocus.Signal.GAIN)==MusicFocus.Action.NONE && !focus.granted)
+ println("PASS pause and release invalidate stale Android focus callbacks")
+
 
  check(vol(168f,0f)==1f/64 && vol(175.99f,0f)==1f/64 && vol(176f,0f)==0f)
  check(vol(88f,88f)==0f && vol(80f,88f)==1f/64)
@@ -822,6 +849,7 @@ fun main(){
  println("PASS patrol creatures do not place bombs")
  check((4..11).all { OriginalCharacterMotion.enemyYOffset(it)==4f })
  println("PASS original creature rendering Y offset")
+ testBundledMaps(args.single())
 
  }
 

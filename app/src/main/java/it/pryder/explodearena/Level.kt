@@ -129,13 +129,13 @@ class Level(
         fun count(assets: AssetManager): Int = assets.list("levels")?.size ?: 0
 
         /** Livelli 0-17: avventura (chiavi, cancelli, uscita). Livelli 18-40: arene per la battaglia. */
-        val ADVENTURE_LEVELS = (0..17).toList()
-        val BATTLE_LEVELS = (18..40).toList()
+        val ADVENTURE_LEVELS = ArenaCatalog.adventure
+        val BATTLE_LEVELS = ArenaCatalog.battle
         /** Queste due arene originali hanno solo due partenze. */
-        fun maxCpus(index: Int): Int = if (index == 20 || index == 38) 1 else 3
+        fun maxCpus(index: Int): Int = ArenaCatalog.maxCpus(index)
         /** Arene con le due basi (oggetti 64): giocabili a ruba bandiera. */
         // Original object 71 on a free cell; flag 0x04 suggests Domination support.
-        val DOMINATION_LEVELS = listOf(18, 19, 20, 22, 24, 25, 26, 28, 29, 31, 33, 34, 35, 36, 37, 39, 40)
-        val CTF_LEVELS = listOf(18, 20, 23, 25, 26, 27, 28, 29, 32, 34, 35, 36, 40)
+        val DOMINATION_LEVELS = ArenaCatalog.domination
+        val CTF_LEVELS = ArenaCatalog.ctf
     }
 }
