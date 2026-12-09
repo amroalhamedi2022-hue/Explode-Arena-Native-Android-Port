@@ -68,6 +68,10 @@ internal fun testBundledMaps(path: String) {
     }
     println("PASS 164 chain cases across 41 bundled maps keep the same delay regardless of bomb order or remote fuse")
 
+    val ctfDetonations = ArenaCatalog.ctf.map { id -> checkCtfPlaythrough(id, maps.getValue(id)::level) }
+    check(ctfDetonations.count { it > 0 } >= 10)
+    println("PASS CTF played through ${ctfDetonations.size} bundled maps: real movement, ${ctfDetonations.sum()} brick-clearing detonations, pickups, deliveries and winner results")
+
     val modes = linkedMapOf(
         "Arcade" to ArenaCatalog.adventure,
         "Deathmatch" to ArenaCatalog.battle,

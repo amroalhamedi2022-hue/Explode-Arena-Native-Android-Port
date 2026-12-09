@@ -146,7 +146,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             scale = w.coerceAtLeast(1) / VIEW_W.toFloat()
             gameH = (hgt * 0.64f).toInt()
             viewH = (gameH / scale).toInt()
-            resetJoystick()
+            cancelGameplayTouch()
+            buttons.clear() // Previous hit boxes are in the old surface coordinates.
             touchControls = TouchControls.forSurface(w.toFloat(), hgt.toFloat(), gameH.toFloat())
         }
     }
@@ -169,8 +170,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         running = false; thread?.join(); thread = null
         synchronized(lock) {
             arenaClock.reset()
-            resetJoystick()
-            game?.human?.let { it.wantBomb = false; it.wantDetonate = false }
+            cancelGameplayTouch()
             assets.pauseMusic()
         }
     }
@@ -1038,10 +1038,16 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                 }
                 MotionEvent.ACTION_POINTER_UP ->
                     if (joystick.release(e.getPointerId(e.actionIndex))) applyJoystick()
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> resetJoystick()
+                MotionEvent.ACTION_UP -> resetJoystick() // A completed fast action tap stays queued.
+                MotionEvent.ACTION_CANCEL -> cancelGameplayTouch()
             }
         }
         return true
+    }
+
+    private fun cancelGameplayTouch() {
+        resetJoystick()
+        game?.cancelHumanInput()
     }
 
     private fun resetJoystick() {

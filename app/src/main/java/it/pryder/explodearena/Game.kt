@@ -431,6 +431,11 @@ class Game(
         if (paused == value || (value && roundConcluded)) return
         pausedCamera = if (value) cameraTarget() else null
         paused = value
+        cancelHumanInput()
+    }
+
+    /** Discard queued touch input when Android cancels the gesture or its surface. */
+    internal fun cancelHumanInput() {
         human.wantDir = -1
         human.wantBomb = false
         human.wantDetonate = false

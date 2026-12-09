@@ -554,6 +554,24 @@ fun main(args: Array<String>){
  check(paused.paused && paused.human.wantDir==-1 && !paused.human.wantBomb)
  repeat(200) { paused.update(.05f) }
  check(paused.time==gameTime && paused.timeLeft==timeLeft && paused.bombs.single()===bomb && bomb.timer==timer && paused.fighters[1].thinkT==botClock && paused.spinners[0].t==stationAge && countdown(paused)[pauseReg]==100f && paused.human.dominationScore==0)
+ val cancelled = dom(time=60)
+ val cancelledHuman = cancelled.human
+ cancelledHuman.remote = true
+ cancelledHuman.maxBombs = 2
+ cancelled.placeBomb(cancelledHuman)
+ val liveRemote = cancelled.bombs.single()
+ cancelledHuman.wantDir = RIGHT
+ cancelledHuman.wantBomb = true
+ cancelledHuman.wantDetonate = true
+ cancelled.cancelHumanInput()
+ cancelled.update(FixedArenaClock.STEP_SECONDS)
+ check(cancelled.bombs.single() === liveRemote && liveRemote.timer == Float.POSITIVE_INFINITY)
+ check(cancelledHuman.activeBombs == 1 && !cancelledHuman.moving && cancelledHuman.wantDir < 0)
+ check(!cancelledHuman.wantBomb && !cancelledHuman.wantDetonate)
+ cancelledHuman.wantDetonate = true
+ cancelled.update(FixedArenaClock.STEP_SECONDS)
+ check(cancelled.bombs.isEmpty() && cancelledHuman.activeBombs == 0)
+ println("PASS cancelled touch drops queued placement and detonation, but the next valid action still works")
  println("PASS pause freezes bombs, match clock, CPU, stations, regrowth and clears controls")
  paused.setPaused(false); paused.update(.25f); check(!paused.paused && paused.human.dominationScore==1 && paused.bombs.single().timer<timer && paused.timeLeft<timeLeft)
  println("PASS resume continues same match and original scoring phase")
