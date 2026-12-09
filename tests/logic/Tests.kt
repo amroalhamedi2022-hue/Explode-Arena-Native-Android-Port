@@ -198,6 +198,28 @@ fun main(args: Array<String>){
  check(chain.effects.filter{it.anim.name=="shockwave"}.map{it.x to it.y}.toSet()==setOf(40f to 40f,56f to 40f))
  check(chain.bombs.isEmpty() && chain.human.activeBombs==0)
  println("PASS independent shockwaves for chain detonations")
+
+ val shielded=Game(Assets(Level(listOf(obj(63,2,2),obj(69,7,7,1,true)))),Mode.ADVENTURE,0,"worker",0)
+ shielded.human.invulnerable=30f
+ shielded.level.setCell(3,2,Level.WALL)
+ val wallSafe=Bomb(4,2,shielded.human,1).also{it.timer=1f}
+ shielded.human.activeBombs=2
+ shielded.bombs+=listOf(wallSafe,Bomb(2,2,shielded.human,3).also{it.timer=0f})
+ shielded.update(FixedArenaClock.STEP_SECONDS)
+ check(shielded.bombs.single()===wallSafe && wallSafe.timer==1f-FixedArenaClock.STEP_SECONDS)
+ check(shielded.assets.playedSounds.count{it=="bomb_explode2"}==1)
+ println("PASS walls block chain ignition without changing the protected fuse")
+
+ val shortFuse=Game(Assets(Level(listOf(obj(63,2,2),obj(69,7,7,1,true)))),Mode.ADVENTURE,0,"worker",0)
+ shortFuse.human.invulnerable=30f; shortFuse.human.activeBombs=2
+ val nearExpiry=Bomb(3,2,shortFuse.human,1).also { it.timer=2*FixedArenaClock.STEP_SECONDS }
+ shortFuse.bombs+=listOf(Bomb(2,2,shortFuse.human,1).also{it.timer=0f},nearExpiry)
+ shortFuse.update(FixedArenaClock.STEP_SECONDS)
+ check(shortFuse.bombs.single()===nearExpiry && nearExpiry.timer==FixedArenaClock.STEP_SECONDS)
+ shortFuse.update(FixedArenaClock.STEP_SECONDS)
+ check(shortFuse.bombs.isEmpty() && shortFuse.assets.playedSounds.count{it=="bomb_explode2"}==2)
+ println("PASS a naturally shorter fuse is never extended by chain ignition")
+
  // The original ARM detonation selects slot 4, not a random sample.
  for(seed in 0..63) {
    val soundAssets=Assets(Level(listOf(obj(63,2,2),obj(69,7,7,1,true))))

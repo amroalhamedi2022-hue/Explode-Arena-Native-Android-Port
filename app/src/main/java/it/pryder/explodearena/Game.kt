@@ -566,7 +566,7 @@ class Game(
             b.slideProgress+=step; distance-=step
             if (b.slideProgress>=Level.CELL) {
                 b.cx+=DX[d]; b.cy+=DY[d]; b.slideProgress=0f
-                if (flameAt(b.cx,b.cy)) b.timer=minOf(b.timer,.05f)
+                if (flameAt(b.cx,b.cy)) b.timer=minOf(b.timer,CHAIN_DELAY_SECONDS)
             }
         }
     }
@@ -669,13 +669,7 @@ class Game(
         for (f in fighters) updateFighter(f, dt)
         for (a in aliens) if (a.alive) updateAlien(a, dt)
 
-        // bombe
-        for (b in bombs.toList()) {
-            b.animT += dt
-            slideBomb(b, dt)
-            b.timer -= dt
-            if (b.timer <= 0f) explode(b)
-        }
+        updateBombs(dt)
         bonuses.forEach { it.t += dt; it.hidden -= dt }
         doors.forEach { if (it.open) it.openT += dt }
         keyItems.forEach { it.t += dt }
@@ -954,6 +948,20 @@ class Game(
         playAt("bomb_place", cx * Level.CELL + 8f, cy * Level.CELL + 8f)
     }
 
+    private fun updateBombs(dt: Float) {
+        // Advance the existing fuses first. A chain ignition created by one of
+        // these explosions starts counting on the following tick, independent
+        // of the ignited bomb's position in the list.
+        val due = mutableListOf<Bomb>()
+        for (bomb in bombs) {
+            bomb.animT += dt
+            slideBomb(bomb, dt)
+            bomb.timer -= dt
+            if (bomb.timer <= 0f) due += bomb
+        }
+        due.forEach(::explode)
+    }
+
     private fun explode(b: Bomb) {
         if (!bombs.remove(b)) return
         b.owner?.let { it.activeBombs-- }
@@ -989,7 +997,7 @@ class Game(
                     if (b.owner?.piercing != true) break
                     continue
                 }
-                bombAt(cx, cy)?.let { it.timer = minOf(it.timer, 0.05f) }   // reazione a catena
+                bombAt(cx, cy)?.let { it.timer = minOf(it.timer, CHAIN_DELAY_SECONDS) }   // reazione a catena
                 flames += Flame(cx, cy, if (i == b.range) ends[d] else mids[d], b.owner)
             }
         }
@@ -1195,7 +1203,7 @@ class Game(
         repeat(all.size) {
             for (i in all.indices) for (j in all.indices) {
                 if (i != j && all[j].cy * level.gridW + all[j].cx in cells[i])
-                    times[j] = minOf(times[j], times[i] + 0.05f)
+                    times[j] = minOf(times[j], times[i] + CHAIN_DELAY_SECONDS)
             }
         }
         val deadlines = FloatArray(level.gridW * level.gridH) { Float.POSITIVE_INFINITY }
@@ -1449,6 +1457,8 @@ class Game(
     companion object {
         const val DOMINATION_POINT_SECONDS = Original.DOMINATION_TICKS / Original.TICKS_PER_SECOND
         const val FLAME_TIME = 0.7f
+        // Keep the port's existing delay; exact original chain delay is not yet evidenced.
+        private const val CHAIN_DELAY_SECONDS = 0.05f
         const val SHOCKWAVE_FPS = 16f
     }
 }

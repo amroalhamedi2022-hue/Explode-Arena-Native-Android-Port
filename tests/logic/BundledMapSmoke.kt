@@ -28,6 +28,46 @@ internal fun testBundledMaps(path: String) {
         }
     }
     check(maps.keys == (ArenaCatalog.adventure + ArenaCatalog.battle).toSet())
+
+    for (fixture in maps.values) {
+        fun detonationTicks(reverse: Boolean, remote: Boolean): List<Int> {
+            val props = Assets(fixture.level(),setOf("worm","alien","alien_big","beetle"))
+            val game = Game(props,if (fixture.id < 18) Mode.ADVENTURE else Mode.BATTLE,
+                fixture.id,"worker",0,MatchOptions(cpus=ArenaCatalog.maxCpus(fixture.id), scoreLimit=0))
+            game.fighters.forEach { it.thinkT=1000f; it.invulnerable=100f }
+            val owner = game.human
+            val edge = (0 until fixture.width*fixture.height).sortedBy { pos ->
+                kotlin.math.abs(pos%fixture.width-owner.cx) + kotlin.math.abs(pos/fixture.width-owner.cy)
+            }.firstNotNullOfOrNull { pos ->
+                val x = pos%fixture.width; val y = pos/fixture.width
+                if (!game.walkable(x,y)) null else (0..3).firstOrNull { d ->
+                    game.walkable(x+DX[d],y+DY[d])
+                }?.let { d -> listOf(x,y,x+DX[d],y+DY[d]) }
+            } ?: error("Map ${fixture.id}: no open adjacent cells")
+            val (x,y,xx,yy) = edge
+            val first = Bomb(x,y,owner,1).also { it.timer=0f }
+            owner.remote=remote
+            val second = Bomb(xx,yy,owner,1)
+            owner.activeBombs=2
+            game.bombs += if (reverse) listOf(second,first) else listOf(first,second)
+            val hits=mutableListOf<Int>()
+            repeat(5) { frame ->
+                val before=props.playedSounds.count { it=="bomb_explode2" }
+                game.update(FixedArenaClock.STEP_SECONDS)
+                val after=props.playedSounds.count { it=="bomb_explode2" }
+                repeat(after-before) { hits+=frame+1 }
+            }
+            check(game.bombs.isEmpty() && owner.activeBombs==0) { "Map ${fixture.id}: bombs not resolved" }
+            return hits
+        }
+        val expected=listOf(1,3)
+        for (remote in listOf(false,true)) for (reverse in listOf(false,true)) {
+            val actual=detonationTicks(reverse,remote)
+            check(actual==expected) { "Map ${fixture.id} chain ticks $actual vs $expected; reverse=$reverse, remote=$remote" }
+        }
+    }
+    println("PASS 164 chain cases across 41 bundled maps keep the same delay regardless of bomb order or remote fuse")
+
     val modes = linkedMapOf(
         "Arcade" to ArenaCatalog.adventure,
         "Deathmatch" to ArenaCatalog.battle,
