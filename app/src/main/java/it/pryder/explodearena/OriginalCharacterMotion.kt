@@ -179,6 +179,13 @@ internal object OriginalCharacterMotion {
         return fallback
     }
 
+    // NPS character record 8, state 8: original atlas 3 (the same atlas used
+    // forward for CTF reappearance). Non-frame event 4 is not yet mapped.
+    // The other enemies use atlas 2 with a distinct palette mode; keep their
+    // existing fallback rather than tinting them with an assumed player palette.
+    private val enemyEightDeath = clip("ctf_reappear", r(8,0,1,1))
+    fun verifiedEnemyDeath(type: Int): Clip? = if (type == 8) enemyEightDeath else null
+
     private val enemySpeeds = intArrayOf(179,179,281,307,332,256,128,128)
     fun enemySpeed(type: Int): Float = enemySpeeds[(type.takeIf { it in 4..11 } ?: 7)-4] / 256f * Original.TICKS_PER_SECOND
     // Original renderer 0x1002e768-0x1002e778 subtracts 4 from Y.

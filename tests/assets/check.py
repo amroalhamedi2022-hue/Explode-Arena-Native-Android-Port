@@ -70,6 +70,13 @@ def check_animation_strips():
         require(png_size(path) == (w*count, h), f"{path.name}: dimensions differ from metadata")
         present.add(stem)
     require(required <= present, f"Missing runtime animation strips: {sorted(required - present)}")
+    original = json.loads((ROOT / "docs" / "ctf_original_assets.json").read_text())
+    require(meta["ctf_reappear"] == original["ctf_reappear"]["dimensions"]
+            and original["ctf_reappear"]["raw_atlas_index"] == 3, "Original atlas 3 geometry changed")
+    records = json.loads((ROOT / "docs" / "character_original_sequences.json").read_text())["records"]
+    state = next(record for record in records if record["id"] == 8)["states"][8]
+    require(state["animation"] == 3 and [c for c in state["commands"] if c[3] == 1] == [[0, 8, 1, 1]],
+            "Arcade type 8 original death frame order changed")
     print(f"PASS {len(files)} bundled animation strips: dimensions, pivots, and required assets")
 
 

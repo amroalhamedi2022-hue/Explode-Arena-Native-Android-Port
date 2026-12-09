@@ -355,7 +355,16 @@ class Flame(val cx: Int, val cy: Int, val kind: String, val owner: Fighter? = nu
 
 class Bonus(val cx: Int, val cy: Int, val type: String, val letter: Int = -1) { var t = 0f; var hidden = 0.6f }
 
-class Effect(val anim: Anim, val x: Float, val y: Float, val fps: Float = 20f) { var t = 0f }
+class Effect(
+    val anim: Anim, val x: Float, val y: Float,
+    val fps: Float = 20f, private val frameSequence: List<Int>? = null,
+) {
+    var t = 0f
+    private val step get() = (t * fps).toInt()
+    val complete get() = step >= (frameSequence?.size ?: anim.frames)
+    val frame get() = frameSequence?.get(step.coerceIn(0, frameSequence.lastIndex))
+        ?: step.coerceIn(0, anim.frames - 1)
+}
 
 class Alien(cx: Int, cy: Int, val creatureType: Int = 7, val creatureVariant: Int = 0,
             val controller: Int = OriginalCharacterMotion.enemyController(creatureType),
@@ -657,7 +666,7 @@ class Game(
             flames.forEach { it.t += dt }
             flames.removeAll { it.t >= FLAME_TIME }
             effects.forEach { it.t += dt }
-            effects.removeAll { it.t * it.fps >= it.anim.frames }
+            effects.removeAll { it.complete }
             checkEnd(dt)
             return
         }
@@ -667,7 +676,7 @@ class Game(
         flames.forEach { it.t += dt }
         flames.removeAll { it.t >= FLAME_TIME }
         effects.forEach { it.t += dt }
-        effects.removeAll { it.t * it.fps >= it.anim.frames }
+        effects.removeAll { it.complete }
         updateRegrow(dt)
         // Visual clocks consume only the time spent in each movement segment.
         // Returning to spawn never enters the movement segment loop.
@@ -700,7 +709,10 @@ class Game(
         for (a in aliens) if (a.alive && flameAt(a.cellX, a.cellY)) {
             a.alive = false
             assets.play("alien_death")
-            effects += Effect(puff, a.x, a.y)
+            val clip = OriginalCharacterMotion.verifiedEnemyDeath(a.creatureType)
+            effects += if (clip == null) Effect(puff, a.x, a.y)
+            else Effect(assets.anim(clip.asset), a.x, a.y - OriginalCharacterMotion.enemyYOffset(a.creatureType),
+                Original.TICKS_PER_SECOND, clip.frames)
         }
         aliens.removeAll { !it.alive }
         // Risolvi i danni prima di consentire la consegna: niente catture da morti.
@@ -1413,7 +1425,7 @@ class Game(
                 fl.cx * Level.CELL + 8f, fl.cy * Level.CELL + 8f, p)
         }
         for (e in effects) {
-            val frame = (e.t * e.fps).toInt().coerceAtMost(e.anim.frames - 1)
+            val frame = e.frame
             if (e.anim === shockwaveAnim) e.anim.draw(c, frame, e.x, e.y, shockwavePaint)
             else e.anim.draw(c, frame, e.x, e.y, p)
         }

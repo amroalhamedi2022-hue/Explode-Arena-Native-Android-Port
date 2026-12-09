@@ -921,6 +921,31 @@ fun main(args: Array<String>){
  println("PASS patrol creatures do not place bombs")
  check((4..11).all { OriginalCharacterMotion.enemyYOffset(it)==4f })
  println("PASS original creature rendering Y offset")
+ val enemyFall = enemyGame(8,5,6,6)
+ val fallingEnemy = enemyFall.aliens.single()
+ enemyFall.flames += Flame(6,6,"flame_center",enemyFall.human)
+ enemyFall.update(FixedArenaClock.STEP_SECONDS)
+ check(!fallingEnemy.alive && enemyFall.aliens.isEmpty()) // Immediately stops moving, attacking and colliding.
+ check(enemyFall.assets.playedSounds.count { it=="alien_death" }==1)
+ val fall = enemyFall.effects.single { it.anim.name=="ctf_reappear" }
+ check(fall.x==fallingEnemy.x && fall.y==fallingEnemy.y-4f)
+ repeat(18) { tick ->
+     val rendered = android.graphics.Canvas()
+     enemyFall.draw(rendered,android.graphics.Paint())
+     val sprite = rendered.spriteSamples.single { it.name=="ctf_reappear" }
+     check(sprite.frame==8-tick/2 && sprite.x==fall.x && sprite.y==fall.y)
+     check(rendered.spriteSamples.none { it.name=="puff" || it.name=="enemy_8" })
+     enemyFall.update(FixedArenaClock.STEP_SECONDS)
+ }
+ check(fall !in enemyFall.effects && enemyFall.assets.playedSounds.count { it=="alien_death" }==1)
+ for (type in (4..11).filter { it!=8 }) {
+     val fallback = enemyGame(type,2,6,6)
+     fallback.flames += Flame(6,6,"flame_center",fallback.human)
+     fallback.update(FixedArenaClock.STEP_SECONDS)
+     check(fallback.effects.single().anim.name=="puff")
+ }
+ println("PASS Arcade type 8 draws the original nine-frame reverse death for exactly 18 ticks; other enemy graphics and single sound cue are unchanged")
+
  testBlastForecast()
  testArcadeProgress()
  testFixedArenaClock()

@@ -68,6 +68,29 @@ internal fun testBundledMaps(path: String) {
     }
     println("PASS 164 chain cases across 41 bundled maps keep the same delay regardless of bomb order or remote fuse")
 
+    var deathMaps = 0
+    var creatureDeaths = 0
+    for (fixture in maps.values.filter { it.id in ArenaCatalog.adventure }) {
+        val game = Game(Assets(fixture.level()), Mode.ADVENTURE, fixture.id, "worker", 0,
+            rnd = Random(fixture.id))
+        val enemies = game.aliens.filter { it.creatureType == 8 }
+        if (enemies.isEmpty()) continue
+        deathMaps++
+        creatureDeaths += enemies.size
+        game.human.invulnerable = 100f
+        for (enemy in enemies) game.flames += Flame(enemy.cellX, enemy.cellY, "flame_center", game.human)
+        game.update(FixedArenaClock.STEP_SECONDS)
+        check(enemies.none { it.alive } && game.aliens.none { it.creatureType == 8 })
+        val deaths = game.effects.filter { it.anim.name == "ctf_reappear" }
+        check(deaths.size == enemies.size && deaths.all { it.frame == 8 && !it.complete }) {
+            "Map ${fixture.id}: missing original Arcade death frames"
+        }
+        repeat(18) { game.update(FixedArenaClock.STEP_SECONDS) }
+        check(game.effects.none { it in deaths })
+    }
+    check(deathMaps == 4 && creatureDeaths == 12)
+    println("PASS $creatureDeaths type 8 creature deaths use atlas 3 on all $deathMaps bundled Arcade maps that spawn them")
+
     val ctfDetonations = ArenaCatalog.ctf.map { id -> checkCtfPlaythrough(id, maps.getValue(id)::level) }
     check(ctfDetonations.count { it > 0 } >= 10)
     println("PASS CTF played through ${ctfDetonations.size} bundled maps: real movement, ${ctfDetonations.sum()} brick-clearing detonations, pickups, deliveries and winner results")

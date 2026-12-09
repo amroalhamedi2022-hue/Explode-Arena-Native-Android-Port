@@ -1,6 +1,6 @@
 package it.pryder.explodearena
 import android.graphics.*
-class Anim(val frames:Int=32, val name:String="") { fun draw(c:Canvas,f:Int,x:Float,y:Float,p:Paint) { c.spriteCalls.add(name to p.xfermode?.mode) } }
+class Anim(val frames:Int=32, val name:String="") { fun draw(c:Canvas,f:Int,x:Float,y:Float,p:Paint) { c.spriteCalls.add(name to p.xfermode?.mode); c.spriteSamples.add(Canvas.SpriteSample(name,f,x,y)) } }
 class Obj(val kind:Int,val x:Int,val y:Int,val key:Int=0,val exit:Boolean=false,val id:Int=0,val enemyType:Int=7,val enemyVariant:Int=0,val enemyController:Int=0,val enemyResetPosition:Boolean=false) { val cx get()=x/16; val cy get()=y/16 }
 class Level(val objects:List<Obj>, val gridW:Int=9,val gridH:Int=9, val bonusChance:Int=59) {
  val grid=IntArray(gridW*gridH){if(it%gridW==0 || it%gridW==gridW-1 || it/gridW==0 || it/gridW==gridH-1) WALL else FREE}
@@ -14,7 +14,7 @@ class Level(val objects:List<Obj>, val gridW:Int=9,val gridH:Int=9, val bonusCha
 class Assets(val fixture:Level, private val enemyAssets: Set<String>? = null) {
  val tiles=Any(); val playerPalettes=List(9){IntArray(16)}
  fun level(i:Int)=fixture
- fun anim(n:String)=Anim(if(n=="shockwave") 5 else 32,n)
+ fun anim(n:String)=Anim(when(n){"shockwave"->5; "ctf_reappear"->9; "puff"->13; else->32},n)
  fun enemyAnim(n:String)=anim(OriginalCharacterMotion.enemyAtlas(n) { enemyAssets?.contains(it) ?: true })
  fun tintedAnim(n:String,c:Int)=Anim()
  fun death(c:Int)=Anim()
