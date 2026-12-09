@@ -29,7 +29,11 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
 
     private class Button(val rect: RectF, val label: String, val color: Int, val action: () -> Unit)
 
-    private val assets = Assets(context)
+    private val preferences = context.getSharedPreferences("native_game_v1", Context.MODE_PRIVATE)
+    private val arcadeProgress = ArcadeProgress(ArenaCatalog.adventure.size, preferences.getInt("arcade_cleared", 0))
+    private val assets = Assets(context).apply {
+        musicOn = preferences.getBoolean("music_on", true)
+    }
     private val aiSessionRandom = OriginalRandom.fromClock()
     private val lock = Any()
 
@@ -43,12 +47,13 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private var heroColorFocus = false
     private var menuNotice = ""
     private var noticeUntil = 0f
-    private var charIndex = 0
-    private var color = 0
+    private var charIndex = preferences.getInt("hero", 0).coerceIn(0, CHARS.lastIndex)
+    private var color = preferences.getInt("hero_color", 0).coerceIn(0, assets.playerPalettes.lastIndex.coerceAtLeast(0))
     private var levelIndex = 0
     private var game: Game? = null
     private var t = 0f
     private var resultAnnounced = false
+    private var campaignJustCompleted = false
 
     // opzioni multiplayer (menu originale: modalità, CPU, difficoltà, tempo, vittorie)
     private var optCtf = false
@@ -193,7 +198,15 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                         }
                         if (activeGame.finished && !resultAnnounced) {
                             resultAnnounced = true
-                            if (activeGame.mode == Mode.BATTLE) series.record(activeGame.roundWinner)
+                            if (activeGame.mode == Mode.BATTLE) {
+                                series.record(activeGame.roundWinner)
+                            } else {
+                                val wasComplete = arcadeProgress.complete
+                                if (arcadeProgress.recordOutcome(levelIndex, activeGame.won)) {
+                                    campaignJustCompleted = !wasComplete && arcadeProgress.complete
+                                    preferences.edit().putInt("arcade_cleared", arcadeProgress.completedMask).apply()
+                                }
+                            }
                             assets.playJingle(if (activeGame.won) "vittoria" else "sconfitta")
                         }
                     }
@@ -457,7 +470,9 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                 modeSelection = i
                 when (i) {
                     0 -> if (multiplayerMenu) menuNotice("ARCADE: SINGLE PLAYER ONLY") else {
-                        mode = Mode.ADVENTURE; optCtf = false; optDomination = false; optLms = false; levelIndex = 0; assets.play("menu_select"); go(Screen.OPTIONS)
+                        mode = Mode.ADVENTURE; optCtf = false; optDomination = false; optLms = false
+                        levelIndex = arcadeProgress.suggestedIndex()
+                        assets.play("menu_select"); go(Screen.OPTIONS)
                     }
                     1, 2, 3, 4 -> { mode = Mode.BATTLE; optCtf = i == 3; optDomination = i == 4; optLms = i == 2; levelIndex = 0; assets.play("menu_select"); go(Screen.OPTIONS) }
                     5 -> { assets.play("menu_abort"); go(Screen.SELECT) }
@@ -475,15 +490,19 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         when (screen) {
             Screen.SETTINGS -> {
                 originalText(c,if(assets.musicOn) "MUSIC ON" else "MUSIC OFF",88f,131f,fontBig,.9f)
-                hit(20f,128f,156f,153f) { assets.musicOn = !assets.musicOn; assets.play("menu_move") }
+                hit(20f,128f,156f,153f) {
+                    assets.musicOn = !assets.musicOn
+                    preferences.edit().putBoolean("music_on", assets.musicOn).apply()
+                    assets.play("menu_move")
+                }
             }
             Screen.CREDITS -> {
                 originalText(c,"INFINITE DREAMS",88f,125f,fontBig,.75f)
                 originalText(c,"ORIGINAL GAME: 2004",88f,148f,fontSmall)
-                originalText(c,"ANDROID FAN PORT 0.39",88f,163f,fontSmall)
+                originalText(c,"ANDROID FAN PORT",88f,163f,fontSmall)
             }
             else -> {
-                originalText(c,"MOVE WITH THE D-PAD",88f,130f,fontSmall)
+                originalText(c,"DRAG THE JOYSTICK TO MOVE",88f,130f,fontSmall)
                 originalText(c,"TAP THE BOMB TO DROP IT",88f,146f,fontSmall)
                 originalText(c,"MULTIPLAYER: LOCAL CPU",88f,162f,fontSmall)
             }
@@ -507,6 +526,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             originalText(c, "ARCADE", 88f, 12f, fontCyan)
             val list = levelList()
             label(c, "LIVELLO ${levelIndex + 1}/${list.size}", 88f, 151f, 8f)
+            val progress = if (arcadeProgress.isCleared(levelIndex)) "CLEARED" else "PROGRESS"
+            originalText(c, "$progress ${arcadeProgress.completedCount}/${list.size}", 88f, 166f, fontSmall, .8f)
             arrowButton(c, "<", 30f, 148f) { levelIndex = (levelIndex + list.size - 1) % list.size }
             arrowButton(c, ">", 146f, 148f) { levelIndex = (levelIndex + 1) % list.size }
             originalText(c,"BACK",30f,192f,fontPink,.8f)
@@ -612,6 +633,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         game = g
         arenaClock.reset()
         resultAnnounced = false
+        campaignJustCompleted = false
+        preferences.edit().putInt("hero", charIndex).putInt("hero_color", color).apply()
         screen = Screen.PLAY; screenT = 0f; resetJoystick()
         assets.play("menu_select")
         assets.playMusic(GameMusic.track(g.mode, g.ctf, g.level.music, series.round))
@@ -930,7 +953,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             val s = w * 0.25f
             trophy.drawIn(c, ((t * 6).toInt()) % 4, Rect((w / 2 - s / 2).toInt(), (gameH * 0.12f).toInt(), (w / 2 + s / 2).toInt(), (gameH * 0.12f + s).toInt()), pixel)
         }
-        screenText(c, hudBig, g.resultText, w / 2, gameH * 0.44f, scale * 0.7f, w * 0.92f)
+        val resultTitle = if (campaignJustCompleted) "ARCADE COMPLETE" else g.resultText
+        screenText(c, hudBig, resultTitle, w / 2, gameH * 0.44f, scale * 0.7f, w * 0.92f)
         val seriesMode = g.mode == Mode.BATTLE
         val champion = if (seriesMode) series.champion(g.options.winsNeeded) else null
         if (seriesMode) {
@@ -945,8 +969,10 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             screenText(c, hudSmall, board, w / 2, gameH * 0.555f, scale * 0.6f, w * 0.92f)
         }
         val next = if (seriesMode) series.continuation(g.options.winsNeeded) else null
+        val arcadeNext = if (seriesMode) null else arcadeProgress.continuation(levelIndex, g.won, campaignJustCompleted)
         val again = when {
-            g.mode == Mode.ADVENTURE && g.won -> "AVANTI"
+            arcadeNext == ArcadeProgress.Continuation.NEXT_LEVEL -> "AVANTI"
+            arcadeNext == ArcadeProgress.Continuation.LEVEL_SELECT -> "LEVELS"
             next == RoundSeries.Continuation.NEXT_ROUND -> "NEXT ROUND"
             next == RoundSeries.Continuation.REMATCH -> "RIVINCITA"
             else -> "RIPROVA"
@@ -954,7 +980,13 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         addButton(w * 0.15f, gameH * 0.65f, w * 0.85f, gameH * 0.77f, again, Color.rgb(200, 70, 20)) {
             when {
                 game !== g || !g.finished -> Unit
-                g.mode == Mode.ADVENTURE && g.won -> { levelIndex = (levelIndex + 1) % levelList().size; startGame() }
+                arcadeNext == ArcadeProgress.Continuation.NEXT_LEVEL -> { levelIndex++; startGame() }
+                arcadeNext == ArcadeProgress.Continuation.LEVEL_SELECT -> {
+                    game = null
+                    levelIndex = arcadeProgress.suggestedIndex()
+                    go(Screen.OPTIONS)
+                    assets.startMusic()
+                }
                 seriesMode -> if (series.advance(g.options.winsNeeded) != null) startGame()
                 else -> startGame()
             }

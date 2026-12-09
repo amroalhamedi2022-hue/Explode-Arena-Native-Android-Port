@@ -881,6 +881,7 @@ fun main(args: Array<String>){
  println("PASS patrol creatures do not place bombs")
  check((4..11).all { OriginalCharacterMotion.enemyYOffset(it)==4f })
  println("PASS original creature rendering Y offset")
+ testArcadeProgress()
  testFixedArenaClock()
  testBundledMaps(args.single())
 
