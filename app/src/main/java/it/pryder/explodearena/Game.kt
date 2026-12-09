@@ -35,18 +35,38 @@ data class MatchOptions(
 
 /** Persistent cups across rounds. A draw awards no cup; each result is counted once. */
 class RoundSeries {
+    enum class Continuation { NEXT_ROUND, REMATCH }
+
     private val cups = IntArray(4)
     var round = 1
         private set
     private var counted = false
-    fun cupsFor(id: Int): Int = cups[id]
-    fun record(winner: Int) {
-        if (counted) return
+
+    fun record(winner: Int): Boolean {
+        if (counted || winner !in -1..cups.lastIndex) return false
         counted = true
-        if (winner in cups.indices) cups[winner]++
+        if (winner >= 0) cups[winner]++
+        return true
     }
+
+    fun cupsFor(id: Int): Int = cups.getOrElse(id) { 0 }
     fun champion(target: Int): Int? = cups.indices.firstOrNull { cups[it] >= target.coerceAtLeast(1) }
-    fun nextRound() { check(counted); round++; counted = false }
+    fun continuation(target: Int): Continuation? = when {
+        !counted -> null
+        champion(target) != null -> Continuation.REMATCH
+        else -> Continuation.NEXT_ROUND
+    }
+
+    fun advance(target: Int): Continuation? {
+        val action = continuation(target)
+        when (action) {
+            Continuation.NEXT_ROUND -> { round++; counted = false }
+            Continuation.REMATCH -> reset()
+            null -> Unit
+        }
+        return action
+    }
+
     fun reset() { cups.fill(0); round = 1; counted = false }
 }
 
@@ -408,7 +428,7 @@ class Game(
     private var pausedCamera: Fighter? = null
 
     fun setPaused(value: Boolean) {
-        if (paused == value || (value && finished)) return
+        if (paused == value || (value && roundConcluded)) return
         pausedCamera = if (value) cameraTarget() else null
         paused = value
         human.wantDir = -1
@@ -419,6 +439,8 @@ class Game(
     var resultText = ""
     var won = false
     private var endTimer = -1f
+    val roundConcluded get() = finished || endTimer >= 0f
+    val acceptsCommands get() = !paused && !roundConcluded
     private var spectator: Fighter? = null
     private fun deathDuration(f: Fighter) = Original.ctfDeathSeconds(f.character)
     private fun showingDeath(f: Fighter) = !f.alive && f.dyingT >= 0f && f.dyingT < deathDuration(f)
@@ -917,14 +939,14 @@ class Game(
 
     /** Original 0x10035e50: detonate all bombs owned by this fighter. */
     fun detonate(f: Fighter) {
-        if (paused || finished || !f.alive || !f.remote) return
+        if (!acceptsCommands || !f.alive || !f.remote) return
         triggerOwnedBombs(f)
     }
     private fun triggerOwnedBombs(f: Fighter) {
         bombs.filter { it.owner === f }.forEach { it.timer=0f }
     }
     fun placeBomb(f: Fighter) {
-        if (paused) return
+        if (!acceptsCommands) return
         val cx = f.cellX; val cy = f.cellY
         if (!f.alive || f.out || f.activeBombs >= f.maxBombs || bombAt(cx, cy) != null || level.cell(cx, cy) != Level.FREE || doorAt(cx, cy)?.open == false) return
         bombs += Bomb(cx, cy, f, f.range)

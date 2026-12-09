@@ -48,7 +48,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private var levelIndex = 0
     private var game: Game? = null
     private var t = 0f
-    private var jinglePlayed = false
+    private var resultAnnounced = false
 
     // opzioni multiplayer (menu originale: modalità, CPU, difficoltà, tempo, vittorie)
     private var optCtf = false
@@ -183,7 +183,12 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                     if (game?.paused != true) { t += dt; screenT += dt }
                     if (screen == Screen.PLAY) game?.let {
                         if (!it.finished) it.update(dt)
-                        if (!it.human.alive || it.finished || it.paused) resetJoystick()
+                        if (!it.human.alive || !it.acceptsCommands) resetJoystick()
+                        if (it.finished && !resultAnnounced) {
+                            resultAnnounced = true
+                            if (it.mode == Mode.BATTLE) series.record(it.roundWinner)
+                            assets.playJingle(if (it.won) "vittoria" else "sconfitta")
+                        }
                     }
                     buttons.clear()
                     val offset = MenuMotion.transitionOffset(screenT, transitionDirection)
@@ -598,7 +603,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         buttons.clear()
         val g = Game(assets, mode, levelList()[levelIndex], CHARS[charIndex], color, options(), aiSessionRandom = aiSessionRandom)
         game = g
-        jinglePlayed = false
+        resultAnnounced = false
         screen = Screen.PLAY; screenT = 0f; resetJoystick()
         assets.play("menu_select")
         assets.playMusic(GameMusic.track(g.mode, g.ctf, g.level.music, series.round))
@@ -621,7 +626,6 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         g.draw(c, pixel)
         c.restore()
 
-        if (g.finished && (g.lastManStanding || g.domination || g.ctf || g.deathmatch)) series.record(g.roundWinner)
         drawHud(c, g)
         if (g.paused) {
             buttons.clear()
@@ -629,11 +633,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             drawButtons(c)
             return
         }
-        if (!g.finished && (g.human.alive || g.mode == Mode.ADVENTURE)) drawControls(c, g)
-        if (g.finished) {
-            if (!jinglePlayed) { jinglePlayed = true; assets.playJingle(if (g.won) "vittoria" else "sconfitta") }
-            drawResult(c, g)
-        }
+        if (g.acceptsCommands && (g.human.alive || g.mode == Mode.ADVENTURE)) drawControls(c, g)
+        if (g.finished) drawResult(c, g)
         drawButtons(c)
     }
 
@@ -641,8 +642,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         val w = width.toFloat()
         if (g.domination || g.lastManStanding || g.ctf || g.deathmatch) {
             if (g.domination) drawDominationHud(c, g) else if (g.ctf) drawCtfHud(c, g) else if (g.deathmatch) drawDeathmatchHud(c, g) else drawLmsHud(c, g)
-            addButton(w * 0.78f, gameH + height * 0.015f, w * 0.97f, gameH + height * 0.065f, "MENU", Color.rgb(60, 60, 110)) {
-                if (g.finished) leaveMatch() else toggleMatchPause()
+            if (!g.roundConcluded) addButton(w * 0.78f, gameH + height * 0.015f, w * 0.97f, gameH + height * 0.065f, "MENU", Color.rgb(60, 60, 110)) {
+                toggleMatchPause()
             }
             return
         }
@@ -671,8 +672,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             val board = g.fighters.joinToString("  ") { "${if (it === p) "TU" else it.character.take(3).uppercase()} ${g.battleScore(it)}" }
             screenText(c, hudSmall, board, w * 0.39f, y + hudSmall.height * hs * 2.5f, hs, w * 0.74f)
         }
-        addButton(w * 0.78f, gameH + height * 0.015f, w * 0.97f, gameH + height * 0.065f, "MENU", Color.rgb(60, 60, 110)) {
-            if (g.finished) leaveMatch() else toggleMatchPause()
+        if (!g.roundConcluded) addButton(w * 0.78f, gameH + height * 0.015f, w * 0.97f, gameH + height * 0.065f, "MENU", Color.rgb(60, 60, 110)) {
+            toggleMatchPause()
         }
     }
 
@@ -820,7 +821,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
 
     private fun toggleMatchPause() {
         val g = game ?: return
-        if (g.finished) return
+        if (g.roundConcluded) return
         buttons.clear(); resetJoystick()
         g.setPaused(!g.paused)
         if (g.paused) assets.pauseMusic() else assets.startMusic()
@@ -921,7 +922,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             trophy.drawIn(c, ((t * 6).toInt()) % 4, Rect((w / 2 - s / 2).toInt(), (gameH * 0.12f).toInt(), (w / 2 + s / 2).toInt(), (gameH * 0.12f + s).toInt()), pixel)
         }
         screenText(c, hudBig, g.resultText, w / 2, gameH * 0.44f, scale * 0.7f, w * 0.92f)
-        val seriesMode = g.lastManStanding || g.domination || g.ctf || g.deathmatch
+        val seriesMode = g.mode == Mode.BATTLE
         val champion = if (seriesMode) series.champion(g.options.winsNeeded) else null
         if (seriesMode) {
             val ids = if (g.domination || g.ctf) listOf(0, 1) else g.fighters.map { it.id }
@@ -934,22 +935,23 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             }
             screenText(c, hudSmall, board, w / 2, gameH * 0.555f, scale * 0.6f, w * 0.92f)
         }
+        val next = if (seriesMode) series.continuation(g.options.winsNeeded) else null
         val again = when {
             g.mode == Mode.ADVENTURE && g.won -> "AVANTI"
-            seriesMode && champion == null -> "NEXT ROUND"
-            g.mode == Mode.BATTLE -> "RIVINCITA"
+            next == RoundSeries.Continuation.NEXT_ROUND -> "NEXT ROUND"
+            next == RoundSeries.Continuation.REMATCH -> "RIVINCITA"
             else -> "RIPROVA"
         }
         addButton(w * 0.15f, gameH * 0.65f, w * 0.85f, gameH * 0.77f, again, Color.rgb(200, 70, 20)) {
             when {
+                game !== g || !g.finished -> Unit
                 g.mode == Mode.ADVENTURE && g.won -> { levelIndex = (levelIndex + 1) % levelList().size; startGame() }
-                seriesMode && champion == null -> { series.nextRound(); startGame() }
-                g.mode == Mode.BATTLE -> newMatch()
+                seriesMode -> if (series.advance(g.options.winsNeeded) != null) startGame()
                 else -> startGame()
             }
         }
         addButton(w * 0.25f, gameH * 0.81f, w * 0.75f, gameH * 0.91f, "MENU", Color.rgb(60, 60, 110)) {
-            game = null; assets.play("menu_abort"); go(Screen.MAIN)
+            leaveMatch()
         }
     }
 
@@ -972,7 +974,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     override fun onTouchEvent(e: MotionEvent): Boolean {
         synchronized(lock) {
             val g = game
-            val canPlay = running && screen == Screen.PLAY && g != null && !g.paused && !g.finished && g.human.alive
+            val canPlay = running && screen == Screen.PLAY && g != null && g.acceptsCommands && g.human.alive
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                     if (e.actionMasked == MotionEvent.ACTION_DOWN) resetJoystick()
