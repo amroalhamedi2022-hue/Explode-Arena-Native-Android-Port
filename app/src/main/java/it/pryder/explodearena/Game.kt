@@ -1123,22 +1123,11 @@ class Game(
 
     // ---------------- intelligenza artificiale ----------------
     /** Celle che saranno colpite dalle bombe attuali (o già in fiamme). */
-    private fun dangerMap(extra: Bomb? = null): BooleanArray {
-        val m = BooleanArray(level.gridW * level.gridH)
-        fun mark(cx: Int, cy: Int) { if (cx in 0 until level.gridW && cy in 0 until level.gridH) m[cy * level.gridW + cx] = true }
-        for (fl in flames) if (fl.damaging) mark(fl.cx, fl.cy)
-        val all = if (extra != null) bombs + extra else bombs
-        for (b in all) {
-            mark(b.cx, b.cy)
-            for (d in 0..3) for (i in 1..b.range) {
-                val cx = b.cx + DX[d] * i; val cy = b.cy + DY[d] * i
-                val c = level.cell(cx, cy)
-                if (c == Level.WALL || doorAt(cx, cy)?.open == false) break
-                mark(cx, cy)
-                if (c == Level.BRICK && b.owner?.piercing != true) break
-            }
-        }
-        return m
+    private fun dangerMap(): BooleanArray {
+        val danger = BooleanArray(level.gridW * level.gridH)
+        for (flame in flames) if (flame.damaging) danger[flame.cy * level.gridW + flame.cx] = true
+        for (bomb in bombs) visitBlastCells(bomb) { danger[it] = true }
+        return danger
     }
 
     /** Weighted pathfinder. Physical blockers remain impassable. Original normal actor mask and player-slot penalty are active. */
@@ -1175,41 +1164,35 @@ class Game(
         }
         // Keep fuse-aware safety for the immediate step, even with relaxed mask.
         if (d >= 0 && danger[(f.cy+DY[d])*w+f.cx+DX[d]]) {
-            val deadlines = dangerTimes(null)
+            val deadlines = forecast().deadlines
             val n = (f.cy+DY[d])*w+f.cx+DX[d]
             if (deadlines[n] <= 2f*Level.CELL/f.speed + .06f) return -1
         }
         return d
     }
 
-    /** Celle raggiunte da una bomba (stessi muri/casse del motore di esplosione). */
-    private fun blastCells(b: Bomb): Set<Int> {
-        val result = mutableSetOf(b.cy * level.gridW + b.cx)
-        for (d in 0..3) for (i in 1..b.range) {
-            val x = b.cx + DX[d] * i; val y = b.cy + DY[d] * i
-            val cell = level.cell(x, y)
-            if (cell == Level.WALL || doorAt(x, y)?.open == false) break
-            result += y * level.gridW + x
-            if (cell == Level.BRICK && b.owner?.piercing != true) break
+    /** Shares wall, closed door and destructible-block rules across AI projections. */
+    private inline fun visitBlastCells(bomb: Bomb, mark: (Int) -> Unit) {
+        val width = level.gridW
+        mark(bomb.cy * width + bomb.cx)
+        for (d in 0..3) for (i in 1..bomb.range) {
+            val x = bomb.cx + DX[d] * i
+            val y = bomb.cy + DY[d] * i
+            val cell = level.cell(x,y)
+            if (cell == Level.WALL || doorAt(x,y)?.open == false) break
+            mark(y * width + x)
+            if (cell == Level.BRICK && bomb.owner?.piercing != true) break
         }
-        return result
     }
 
-    /** Prima scadenza pericolosa per cella, anticipata dalle reazioni a catena. */
-    private fun dangerTimes(extra: Bomb?): FloatArray {
-        val all = if (extra == null) bombs.toList() else bombs + extra
-        val cells = all.map { blastCells(it) }
-        val times = all.map { maxOf(0f, it.timer) }.toFloatArray()
-        repeat(all.size) {
-            for (i in all.indices) for (j in all.indices) {
-                if (i != j && all[j].cy * level.gridW + all[j].cx in cells[i])
-                    times[j] = minOf(times[j], times[i] + CHAIN_DELAY_SECONDS)
-            }
-        }
-        val deadlines = FloatArray(level.gridW * level.gridH) { Float.POSITIVE_INFINITY }
-        for (fl in flames) if (fl.damaging) deadlines[fl.cy * level.gridW + fl.cx] = 0f
-        for (i in all.indices) for (cell in cells[i]) deadlines[cell] = minOf(deadlines[cell], times[i])
-        return deadlines
+    private fun blastCells(bomb: Bomb): Set<Int> = buildSet { visitBlastCells(bomb) { add(it) } }
+
+    private fun forecast(extra: Bomb? = null): BlastForecast.Grid {
+        val width = level.gridW
+        val candidates = if (extra == null) bombs else bombs + extra
+        val sources = candidates.map { BlastForecast.Source(it.cy * width + it.cx, it.timer, blastCells(it)) }
+        val live = flames.filter { it.damaging }.map { it.cy * width + it.cx }.toIntArray()
+        return BlastForecast.predict(width * level.gridH, sources, live, CHAIN_DELAY_SECONDS)
     }
 
     /** Percorso verso un rifugio fuori da tutte le esplosioni previste, prima della miccia.
@@ -1218,16 +1201,16 @@ class Game(
      */
     internal fun escapeDirection(f: Fighter, extra: Bomb? = null): Int {
         val w = level.gridW
-        val deadlines = dangerTimes(extra)
-        val predicted = dangerMap(extra) // includes remote bombs without a finite deadline
+        val forecast = forecast(extra)
+        val deadlines = forecast.deadlines
         val source = f.cy * w + f.cx
         val flags = IntArray(deadlines.size) { i ->
             val x = i%w; val y = i/w
             (if (level.cell(x,y)==Level.WALL || doorAt(x,y)?.open==false) OriginalAi.SOLID else 0) or
             (if (level.cell(x,y)==Level.BRICK) OriginalAi.BRICK else 0) or
-            (if (bombAt(x,y)!=null || (extra?.cx==x && extra.cy==y)) OriginalAi.BOMB else 0) or
-            (if (predicted[i]) OriginalAi.PREDICTED else 0) or
-            (if (flameAt(x,y)) OriginalAi.FLAME else 0)
+            (if (forecast.bombCells[i]) OriginalAi.BOMB else 0) or
+            (if (forecast.threatened[i]) OriginalAi.PREDICTED else 0) or
+            (if (forecast.activeFlames[i]) OriginalAi.FLAME else 0)
         }
         val stepTime = Level.CELL / f.speed
         val maxSteps = minOf(deadlines.size, (Original.FUSE_SECONDS / stepTime).toInt()+2)
