@@ -184,3 +184,22 @@ behind the stock sprite silhouettes. Layered soft shadows ground fighters,
 creatures, and bombs. Nothing lights the HUD or changes game logic. This
 is neither hardware ray tracing nor a full-screen HDR post-process.
 With lighting off the unchanged original-sprite drawing path is used.
+
+## Faithful fire family
+
+The default, non-redesign Stage 1 now uses a separate seven-piece HD flame
+family. Four newly painted thermal materials (white-hot ignition, gold
+peak, orange embers and charcoal ash) are phase-matched and mapped inside
+the 98 stock per-frame silhouette envelopes. All chart positions and hard
+edges measured at logical pixel centers match the stock 16×16 source;
+only the subpixel edges are softened. Shared phase material has periodic
+edges so neighboring pieces share the same color where they touch. No
+stock RGB fire pattern is reused, and the rejected stylized fire family
+is not loaded by default.
+
+The 6× pack preserves pivot (8,8), frame numbering, physical extent,
+lifespan .7 s, and the native effect/occlusion path. Sprite selection is
+bound to Stage 1's original level checksum. Its seven parts load atomically;
+missing or invalid art uses the stock seven-piece family, rather than
+creating mixed joins. Decoded footprint is 3,612,672 bytes. Stage 1
+brick destruction smoke and all other stages still use their stock art.

@@ -70,8 +70,12 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
 
     /** Keep the stage-specific treatment out of the shared animation cache. */
     internal fun stageAnim(level: Level, name: String): Anim {
-        if (!previewRedesign || level.index != 0 || level.sourceSha256 != ArenaBrickArt.STAGE_SHA ||
-            name !in stageOneSprites && name !in stageOneEffects) return anim(name)
+        if (level.index != 0 || level.sourceSha256 != ArenaBrickArt.STAGE_SHA) return anim(name)
+        if (!previewRedesign) {
+            if (name in faithfulFlameNames) return faithfulFlames[name] ?: anim(name)
+            return anim(name)
+        }
+        if (name !in stageOneSprites && name !in stageOneEffects) return anim(name)
         return cache.getOrPut("arcade01:$name") {
             loadAnim(name, name, "anim/hd/arcade01/$name.png", if (name in stageOneEffects) 4 else 8)
         }
@@ -81,6 +85,23 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
 
     private val stageOneEffects = setOf("flame_center", "flame_up", "flame_v", "flame_down",
         "flame_left", "flame_h", "flame_right", "brick_smoke")
+
+    private val faithfulFlameNames = stageOneEffects - "brick_smoke"
+
+    // These are seven parts of one cross. Don't mix one HD arm with stock
+    // neighbors if a strip is missing, damaged, or for a different atlas.
+    private val faithfulFlames by lazy {
+        val pack = LinkedHashMap<String, Anim>()
+        for (name in faithfulFlameNames) {
+            val strip = authoredStageStrip(name, "faithful-flame/$name")
+            if (strip == null) {
+                pack.values.forEach { it.bitmap.recycle() }
+                return@lazy emptyMap()
+            }
+            pack[name] = strip
+        }
+        pack
+    }
 
     private fun loadAnim(name: String, metaKey: String, hdPath: String?, density: Int = 8): Anim {
         val m = meta.getJSONObject(metaKey)

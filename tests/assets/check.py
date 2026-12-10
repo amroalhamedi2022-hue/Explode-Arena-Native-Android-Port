@@ -3,6 +3,7 @@ import hashlib
 import json
 import struct
 import wave
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -142,7 +143,7 @@ def check_animation_strips():
     fx = {f"flame_{n}": (16, 16, 14, 8, 8)
           for n in ("center", "h", "v", "right", "left", "up", "down")}
     fx["brick_smoke"] = (32, 32, 20, 16, 16)
-    require({p.name for p in arcade.iterdir()} == ({f"{name}.png" for name in contracts | fx} | {"worker", "actors", "pickups", "deployed"}),
+    require({p.name for p in arcade.iterdir()} == ({f"{name}.png" for name in contracts | fx} | {"worker", "actors", "pickups", "deployed", "faithful-flame"}),
             "Missing or unregistered stage 1 object artwork")
     for name, contract in (contracts | fx).items():
         w, h, count, ax, ay = contract
@@ -222,7 +223,69 @@ def check_animation_strips():
             require(image.read(26)[25:26] == bytes([6]), f"{name}: expected RGBA PNG")
     print("PASS HD deployed remote and kick bombs, plus the 13-frame crawler puff")
 
+    check_faithful_flame(anim, arcade / "faithful-flame")
     print(f"PASS {len(files)} bundled animation strips: dimensions, pivots, and required assets")
+
+
+def png_rgba_alpha(path):
+    """Decode alpha of the bundled non-interlaced RGBA8 atlases without dependencies."""
+    data = path.read_bytes()
+    w, h = png_size(path)
+    require(data[24:29] == bytes([8, 6, 0, 0, 0]), f"{path.name}: unsupported PNG format")
+    off, parts = 8, []
+    while off + 12 <= len(data):
+        length = int.from_bytes(data[off:off+4], "big")
+        name = data[off+4:off+8]
+        if name == b"IDAT":
+            parts.append(data[off+8:off+8+length])
+        off += 12 + length
+    raw = zlib.decompress(b"".join(parts))
+    stride = 4*w
+    require(len(raw) == h*(stride+1), f"{path.name}: invalid raw size")
+    old, out = bytearray(stride), []
+    for i in range(h):
+        k = i*(stride+1)
+        filt = raw[k]
+        require(filt in (0, 1, 2, 3, 4), f"{path.name}: invalid row filter")
+        row = bytearray(raw[k+1:k+1+stride])
+        if filt:
+            # Color channels are not required; alpha filters only refer to
+            # alpha neighbors because the bytes-per-pixel is four.
+            for j in range(3, stride, 4):
+                a = row[j-4] if j >= 4 else 0
+                b = old[j]
+                c = old[j-4] if j >= 4 else 0
+                if filt == 1:
+                    correction = a
+                elif filt == 2:
+                    correction = b
+                elif filt == 3:
+                    correction = (a+b)//2
+                else:
+                    p = a+b-c
+                    pa, pb, pc = abs(p-a), abs(p-b), abs(p-c)
+                    correction = a if pa <= pb and pa <= pc else b if pb <= pc else c
+                row[j] = (row[j]+correction)&255
+        out.append(row[3::4])
+        old = row
+    return out
+
+
+def check_faithful_flame(anim, folder):
+    names = {f"flame_{n}.png" for n in ("center", "h", "v", "up", "down", "left", "right")}
+    require({p.name for p in folder.iterdir()} == names, "The faithful flame family is atomic")
+    for name in sorted(names):
+        require(png_size(folder/name) == (1344, 96), f"{name}: invalid 6× flame layout")
+        ref, art = png_rgba_alpha(anim/name), png_rgba_alpha(folder/name)
+        # Pixel-center coverage keeps the authored material inside the source
+        # per-frame geometry, even when its subpixel edge is smoothly painted.
+        for f in range(14):
+            for y in range(16):
+                for x in range(16):
+                    old = ref[y][16*f+x] >= 128
+                    new = art[6*y+3][96*f+6*x+3] >= 128
+                    require(old == new, f"{name} frame {f} no longer matches logical pixel {x},{y}")
+    print("PASS 98 faithful flame frames: exact stock logical silhouettes and original sequence")
 
 
 def check_arcade_hud():
