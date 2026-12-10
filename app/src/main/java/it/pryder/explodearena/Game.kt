@@ -1381,18 +1381,22 @@ class Game(
         }
     }
 
+    /** The presentation predicate is shared by the sprite and its ground contact. */
+    internal fun brickVisibleAt(cx: Int, cy: Int): Boolean =
+        when (level.cell(cx, cy)) {
+            Level.BRICK -> true
+            Level.FREE -> Original.regrowBlinkVisible(regrow[cy * level.gridW + cx])
+            else -> false
+        }
+
     // ---------------- disegno ----------------
     fun draw(c: Canvas, p: Paint, lightingEnabled: Boolean = false) {
         background.draw(c, p)
         val light = if (lightingEnabled) lighting else null
         light?.ground(c, this)
+        light?.structureContact(c, this)
         for (cy in 0 until level.gridH) for (cx in 0 until level.gridW)
-            if (level.cell(cx, cy) == Level.BRICK) level.drawBrick(c, assets.tiles, cx, cy, p)
-            else if (level.cell(cx, cy) == Level.FREE &&
-                Original.regrowBlinkVisible(regrow[cy * level.gridW + cx])) {
-                // Come nell'EXE: lampeggio grafico anche se occupato; collisione solo alla scadenza.
-                level.drawBrick(c, assets.tiles, cx, cy, p)
-            }
+            if (brickVisibleAt(cx, cy)) level.drawBrick(c, assets.tiles, cx, cy, p)
         light?.illuminate(c)
         if (light != null) {
             for (b in bombs) light.contact(c,b.x,b.y+5f,6.2f,2.5f)

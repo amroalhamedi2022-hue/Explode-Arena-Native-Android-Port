@@ -490,16 +490,16 @@ fun main(args: Array<String>){
    detonate(g,g.human,3,2)
    val idx=2*g.level.gridW+4; val left=countdown(g)[idx]
    check(left>=Original.REGROW_TICKS[setting] && left<Original.REGROW_TICKS[setting]+1024)
-   check(g.level.cell(4,2)==Level.FREE)
+   check(g.level.cell(4,2)==Level.FREE && !g.brickVisibleAt(4,2))
    g.flames.clear(); g.bonuses.clear(); countdown(g)[idx]=.1f; g.update(.01f)
-   check(g.level.cell(4,2)==Level.BRICK && countdown(g)[idx]==0f)
+   check(g.level.cell(4,2)==Level.BRICK && countdown(g)[idx]==0f && g.brickVisibleAt(4,2))
  }
  println("PASS actual destruction schedules random regrowth for all three settings")
  val blink=dm(); val bx=blink.human.cx; val by=blink.human.cy; val bi=by*blink.level.gridW+bx
  countdown(blink)[bi]=90f; blink.level.drawnBricks.clear(); blink.draw(android.graphics.Canvas(),android.graphics.Paint())
- check((bx to by) in blink.level.drawnBricks && blink.level.cell(bx,by)==Level.FREE)
+ check((bx to by) in blink.level.drawnBricks && blink.level.cell(bx,by)==Level.FREE && blink.brickVisibleAt(bx,by))
  countdown(blink)[bi]=80f; blink.level.drawnBricks.clear(); blink.draw(android.graphics.Canvas(),android.graphics.Paint())
- check((bx to by) !in blink.level.drawnBricks)
+ check((bx to by) !in blink.level.drawnBricks && !blink.brickVisibleAt(bx,by))
  countdown(blink)[bi]=.1f; blink.update(.01f); check(blink.level.cell(bx,by)==Level.FREE && countdown(blink)[bi]>0)
  println("PASS actual rendering blinks even when occupied; collision waits until free")
  val hot=dm(); val hi=4*hot.level.gridW+4; countdown(hot)[hi]=.1f; hot.flames+=Flame(4,4,"flame_center")

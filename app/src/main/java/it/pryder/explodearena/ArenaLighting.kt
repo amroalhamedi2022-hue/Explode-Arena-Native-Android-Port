@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LightingColorFilter
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
@@ -19,6 +20,22 @@ internal class ArenaLighting(private val level: Level) {
     private val ambientPixels = IntArray(field.width*field.height)
     private val occluders = BooleanArray(level.gridW*level.gridH)
     private val nextOccluders = BooleanArray(occluders.size)
+    // Permanent wall shadows are separate from prop footprints. The collision
+    // grid is still the exact same blocker input for the existing fire lights.
+    private val fixedWalls = BooleanArray(level.gridW * level.gridH) { level.grid[it] == Level.WALL }
+    private fun wallAt(x: Int, y: Int): Boolean =
+        x !in 0 until level.gridW || y !in 0 until level.gridH || fixedWalls[y * level.gridW + x]
+    private val groundReceiver = Path().apply {
+        for (y in 0 until level.gridH) {
+            var x = 0
+            while (x < level.gridW) {
+                if (wallAt(x, y)) { x++; continue }
+                val start = x
+                while (x < level.gridW && !wallAt(x, y)) x++
+                addRect(start*16f, y*16f, x*16f, (y+1)*16f, Path.Direction.CW)
+            }
+        }
+    }
     private val filtered = Paint(Paint.FILTER_BITMAP_FLAG)
     private val litPaint = Paint()
     private val materialGrades = Array(9) { step ->
@@ -45,9 +62,9 @@ internal class ArenaLighting(private val level: Level) {
         for (door in g.doors) if (!door.open && door.cx in 0 until level.gridW && door.cy in 0 until level.gridH)
             nextOccluders[door.cy*level.gridW+door.cx]=true
         val changed = !ambientValid || !occluders.contentEquals(nextOccluders)
-        if (changed) {
-            nextOccluders.copyInto(occluders)
-            field.shadows(ambientPixels,::blocked)
+        if (changed) nextOccluders.copyInto(occluders)
+        if (!ambientValid) {
+            field.shadows(ambientPixels,::wallAt)
             ambient.setPixels(ambientPixels,0,field.width,0,0,field.width,field.height)
             ambientValid=true
         }
@@ -80,6 +97,32 @@ internal class ArenaLighting(private val level: Level) {
             }
             drawTick=tick
         }
+    }
+
+    fun structureContact(c: Canvas, g: Game) {
+        // Draw onto sand before live props and light, never over nearby walls.
+        c.save()
+        c.clipPath(groundReceiver)
+        for (cy in 0 until level.gridH) for (cx in 0 until level.gridW) {
+            if (!g.brickVisibleAt(cx, cy)) continue
+            contact(c, cx*16f+8.75f, cy*16f+11.6f, 6.5f, 3.7f)
+        }
+        for (door in g.doors) {
+            val x = door.cx*16f+8f
+            val y = door.cy*16f+8f
+            // Posts stay put even when the leaf lifts. No rectangular shadow
+            // sticks across the opening or remains after a brick is removed.
+            if (door.horizontal) {
+                contact(c,x-9.3f,y+5.25f,3f,2.25f)
+                contact(c,x+9.3f,y+5.25f,3f,2.25f)
+                if (!door.open) contact(c,x,y+4.6f,6.8f,2.25f)
+            } else {
+                contact(c,x-3.85f,y-8f,2.55f,2.2f)
+                contact(c,x-3.85f,y+9f,2.55f,2.2f)
+                if (!door.open) contact(c,x-3.7f,y+1.7f,2.7f,6.3f)
+            }
+        }
+        c.restore()
     }
 
     fun illuminate(c: Canvas) {
