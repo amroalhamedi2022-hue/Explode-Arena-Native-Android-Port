@@ -142,7 +142,7 @@ def check_animation_strips():
     fx = {f"flame_{n}": (16, 16, 14, 8, 8)
           for n in ("center", "h", "v", "right", "left", "up", "down")}
     fx["brick_smoke"] = (32, 32, 20, 16, 16)
-    require({p.name for p in arcade.iterdir()} == ({f"{name}.png" for name in contracts | fx} | {"worker", "actors", "pickups"}),
+    require({p.name for p in arcade.iterdir()} == ({f"{name}.png" for name in contracts | fx} | {"worker", "actors", "pickups", "deployed"}),
             "Missing or unregistered stage 1 object artwork")
     for name, contract in (contracts | fx).items():
         w, h, count, ax, ay = contract
@@ -204,6 +204,23 @@ def check_animation_strips():
         decoded += width*height*4
     require(decoded <= 2 * 1024 * 1024, "Stage 1 pickup pack exceeds budget")
     print("PASS 8 Stage 1 pickup strips: 36 frames with original anchors, less than 2 MiB decoded")
+
+    deployed = arcade / "deployed"
+    cases = {"bomb_cross": ("bomb_cross", (16, 16, 3, 8, 8)),
+             "bomb_kick": ("bomb_kick", (16, 16, 2, 8, 8)),
+             "crawler_puff": ("puff", (24, 24, 13, 12, 12))}
+    require({p.name for p in deployed.iterdir()} == {f"{name}.png" for name in cases},
+            "Missing or unregistered Stage 1 special bomb or crawler puff")
+    for name, (asset, contract) in cases.items():
+        m = meta[asset]
+        require(tuple(m[k] for k in ("w", "h", "frames", "ax", "ay")) == contract,
+                f"{name}: original deployed animation frame contract changed")
+        w, h, count, _, _ = contract
+        path = deployed / f"{name}.png"
+        require(png_size(path) == (w*count*6, h*6), f"{name}: invalid 6× dimensions")
+        with path.open("rb") as image:
+            require(image.read(26)[25:26] == bytes([6]), f"{name}: expected RGBA PNG")
+    print("PASS HD deployed remote and kick bombs, plus the 13-frame crawler puff")
 
     print(f"PASS {len(files)} bundled animation strips: dimensions, pivots, and required assets")
 

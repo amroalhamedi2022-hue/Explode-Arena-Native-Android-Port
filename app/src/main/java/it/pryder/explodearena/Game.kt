@@ -478,7 +478,6 @@ class Game(
         xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
     }
     private val smoke = assets.stageAnim(level, "brick_smoke")
-    private val puff = assets.anim("puff")
     private val respawn = assets.anim("respawn")
     private val ctfReappear = assets.anim("ctf_reappear")
     private val flameAnims = listOf("flame_center", "flame_up", "flame_v", "flame_down", "flame_left", "flame_h", "flame_right")
@@ -489,8 +488,8 @@ class Game(
     private val neutralStation by lazy { assets.anim("station_neutral") }
     private val teamColor = intArrayOf(color, (color + 4) % 9)   // +4 come nel gioco originale
     private val sparkle = assets.anim("sparkle")
-    private val remoteBombAnim by lazy { assets.anim("bomb_cross") }
-    private val kickedBombAnim by lazy { assets.anim("bomb_kick") }
+    private val remoteBombAnim by lazy { assets.stagePlacedBomb(level, mode, "bomb_cross") }
+    private val kickedBombAnim by lazy { assets.stagePlacedBomb(level, mode, "bomb_kick") }
     private val bonusAnims = mapOf(
         "bomb" to "bonus_bomb", "fire" to "bonus_fire_normal", "speed" to "bonus_speed",
         "life" to "bonus_life", "superfire" to "bonus_fire",
@@ -709,7 +708,7 @@ class Game(
             a.alive = false
             assets.play("alien_death")
             val clip = OriginalCharacterMotion.verifiedEnemyDeath(a.creatureType)
-            effects += if (clip == null) Effect(puff, a.x, a.y)
+            effects += if (clip == null) Effect(assets.stageCreaturePuff(level, mode, a), a.x, a.y)
             else Effect(assets.anim(clip.asset), a.x, a.y - OriginalCharacterMotion.enemyYOffset(a.creatureType),
                 Original.TICKS_PER_SECOND, clip.frames)
         }

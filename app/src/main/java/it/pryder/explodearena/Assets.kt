@@ -174,6 +174,22 @@ class Assets(context: Context) {
         }
     }
 
+    internal fun stagePlacedBomb(level: Level, mode: Mode, name: String): Anim {
+        if (!isFirstArcade(level, mode) || (name != "bomb_cross" && name != "bomb_kick")) return anim(name)
+        return cache.getOrPut("arcade01:deployed:$name") {
+            authoredStageStrip(name, "deployed/$name") ?: anim(name)
+        }
+    }
+
+    private val stageOneCrawlerPuff by lazy { authoredStageStrip("puff", "deployed/crawler_puff") }
+
+    internal fun stageCreaturePuff(level: Level, mode: Mode, alien: Alien): Anim {
+        if (isFirstArcade(level, mode) && alien.creatureType == 4 && alien.creatureVariant == 1) {
+            stageOneCrawlerPuff?.let { return it }
+        }
+        return anim("puff")
+    }
+
     private val stageOneCrawler by lazy { authoredStageStrip("enemy_4", "actors/enemy_4") }
     private val stageOneWorkerDeath by lazy { authoredStageStrip("death", "worker/death") }
 

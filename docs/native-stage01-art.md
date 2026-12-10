@@ -148,3 +148,20 @@ A stage-checksum-gated pickup cache avoids modifying `bomb_cross` and
 exact stock fallback for that icon. Other maps and modes are unchanged.
 Pack size: 1,622,016 bytes decoded. No effect weights, timers, hidden
 interval, collection rules, score, life cap, placement, or sound changes.
+
+## Deployed special bombs and the crawler defeat effect
+
+These three authored 6× strips are separate from the pickups. The stage
+checksum and Arcade mode gate all three. The actual remote bomb uses a
+green mark and unlit wick (three frames); a bomb sliding after a kick uses
+two distinct motion poses. Their original 16×16 logical rectangle,
+(8,8) anchor, draw position, and animation clock are unchanged. Other
+bombs, pickup art, fuse, impact, slide travel and stopping rules are
+unchanged. Missing strips fall back individually.
+
+The Stage 1 variant-1 crawler's existing 13-frame defeat puff is
+repainted from flash through layered white dust to wisps. It uses the
+existing 24×24 rectangle, (12,12) pivot, 20 fps clock and cleanup. This
+is a visual replacement of the port's fallback puff, NOT a claim about
+the unverified original enemy palette or atlas sequence. Verified
+type-8 death animation and all other creatures keep their prior path.
