@@ -213,7 +213,7 @@ def check_animation_strips():
     fx = {f"flame_{n}": (16, 16, 14, 8, 8)
           for n in ("center", "h", "v", "right", "left", "up", "down")}
     fx["brick_smoke"] = (32, 32, 20, 16, 16)
-    require({p.name for p in arcade.iterdir()} == ({f"{name}.png" for name in contracts | fx} | {"worker", "actors", "pickups", "deployed", "faithful-flame", "faithful-worker", "faithful-pickups", "faithful-doors", "faithful-effects", "faithful-special", "faithful-skater"}),
+    require({p.name for p in arcade.iterdir()} == ({f"{name}.png" for name in contracts | fx} | {"worker", "actors", "pickups", "deployed", "faithful-flame", "faithful-worker", "faithful-pickups", "faithful-doors", "faithful-effects", "faithful-special", "faithful-skater", "faithful-girl"}),
             "Missing or unregistered stage 1 object artwork")
     check_stage01_doors(anim, arcade, meta)
     for name, contract in (contracts | fx).items():
@@ -798,8 +798,42 @@ def check_stage01_skater():
     print("PASS 64 Skater idle and skate frames: exact silhouette, palette budget and original pivots")
 
 
+def check_stage01_girl():
+    anim = ASSETS / "anim"
+    meta = json.loads((anim / "meta.json").read_text())
+    pal = [tuple(bytes.fromhex(c[1:])) for c in json.loads((anim / "player_palettes.json").read_text())["players"][0]]
+    folder = anim / "hd/arcade01/faithful-girl"
+    clips = {"girl": 32, **{f"original_{i}": 8 for i in range(6,10)}}
+    require({p.stem for p in folder.iterdir()} == set(clips), "Wrong girl resources")
+    for name, frames in clips.items():
+        m = meta[name]
+        require(tuple(m[k] for k in ("w","h","frames","ax","ay")) == (16,24,frames,8,12), "Girl metadata drift")
+        before = png_rgba_rows(anim/f"{name}_idx.png")
+        path = folder/f"{name}.png"
+        require(png_size(path)==(frames*128,192), "Expected 8× girl frame geometry")
+        after = png_rgba_rows(path)
+        for f in range(frames):
+            desired = [[], [], []]
+            observed = [[], [], []]
+            for y in range(24):
+                for x in range(16):
+                    sx = f * 16 + x
+                    old = before[y][sx*4:sx*4+4]
+                    px = after[y*8+4][(sx*8+4)*4:(sx*8+5)*4]
+                    require((old[3]>=128)==(px[3]>=128), f"{name} {f}: stock silhouette drift")
+                    if old[3]<128:
+                        continue
+                    for j in range(3):
+                        desired[j].append(pal[old[0]&15][j])
+                        observed[j].append(px[j])
+            for d,o in zip(desired,observed):
+                require(abs(sum(d)-sum(o))/len(d)<=4.5, f"{name} {f}: material palette drift")
+    print("PASS 64 girl idle and directional walk frames: exact silhouette, palette budget and original pivots")
+
+
 if __name__ == "__main__":
     check_stage01_skater()
+    check_stage01_girl()
     check_stage01_actor_footprints()
     check_faithful_touch_cap()
     check_levels()

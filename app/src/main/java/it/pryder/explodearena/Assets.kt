@@ -352,6 +352,22 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     private val faithfulWorker by lazy { loadFaithfulActor("faithful-worker", "worker", "original_1") }
     private val faithfulSkater by lazy { loadFaithfulActor("faithful-skater", "skater", "original_18") }
 
+    // The girl has four distinct directional strips; never mix HD and
+    // stock living frames if an individual strip fails validation.
+    private val faithfulGirl by lazy {
+        val pack = linkedMapOf<String, Anim>()
+        for (id in listOf("girl", "original_6", "original_7", "original_8", "original_9")) {
+            val art = authoredStageStrip(id, "faithful-girl/$id", density = 8)
+            if (art == null) {
+                pack.values.forEach { it.bitmap.recycle() }
+                pack.clear()
+                break
+            }
+            pack[id] = art
+        }
+        pack
+    }
+
     private var paintedCostumeHero: String? = null
     private var paintedCostumeColor = -1
     private var paintedCostume = emptyMap<String,Anim>()
@@ -385,6 +401,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         val base = when (fighter.character) {
             "worker" -> faithfulWorker
             "skater" -> faithfulSkater
+            "girl" -> faithfulGirl
             else -> return null
         }
         if (fighter.color == 0) return base[asset]
