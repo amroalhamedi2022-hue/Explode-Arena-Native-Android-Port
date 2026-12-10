@@ -334,25 +334,32 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     private val stageOneCrawler by lazy { authoredStageStrip("enemy_4", "actors/enemy_4") }
     private val stageOneWorkerDeath by lazy { authoredStageStrip("death", "worker/death") }
 
-    // The faithful appearance is atomic across standing, walking, and knockout.
-    // Other costumes and arenas still use their original indexed palettes.
-    private val faithfulWorker by lazy {
-        val pack = LinkedHashMap<String, Anim>()
-        for (name in listOf("worker", "original_1", "death")) {
-            val art = authoredStageStrip(name, "faithful-worker/$name", density = 8)
-            if (art == null) {
-                pack.values.forEach { it.bitmap.recycle() }
-                return@lazy emptyMap()
-            }
-            pack[name] = art
+    // Both characters originally use the same knockout resource and palette.
+    // Share that bitmap, while keeping each character's full pack atomic.
+    private val faithfulKnockout by lazy { authoredStageStrip("death", "faithful-worker/death", density = 8) }
+
+    private fun loadFaithfulActor(folder: String, idle: String, move: String): Map<String, Anim> {
+        val death = faithfulKnockout ?: return emptyMap()
+        val standing = authoredStageStrip(idle, "$folder/$idle", density = 8) ?: return emptyMap()
+        val walking = authoredStageStrip(move, "$folder/$move", density = 8)
+        if (walking == null) {
+            standing.bitmap.recycle()
+            return emptyMap()
         }
-        pack
+        return mapOf(idle to standing, move to walking, "death" to death)
     }
 
-    private fun faithfulWorkerArt(level: Level, mode: Mode, fighter: Fighter, asset: String): Anim? =
-        if (!previewRedesign && mode == Mode.ADVENTURE && level.index == 0 &&
-            level.sourceSha256 == ArenaBrickArt.STAGE_SHA && isDefaultWorker(fighter))
-            faithfulWorker[asset] else null
+    private val faithfulWorker by lazy { loadFaithfulActor("faithful-worker", "worker", "original_1") }
+    private val faithfulSkater by lazy { loadFaithfulActor("faithful-skater", "skater", "original_18") }
+
+    private fun faithfulPlayerArt(level: Level, mode: Mode, fighter: Fighter, asset: String): Anim? {
+        if (!usesFaithfulStageOne(level, mode) || fighter.color != 0) return null
+        return when (fighter.character) {
+            "worker" -> faithfulWorker[asset]
+            "skater" -> faithfulSkater[asset]
+            else -> null
+        }
+    }
 
     internal fun stageEnemyMovement(level: Level, mode: Mode, alien: Alien, asset: String): Anim {
         if (usesFaithfulStageOne(level, mode) && isStageCrawler(alien) && asset == "enemy_4")
@@ -364,7 +371,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     }
 
     internal fun fighterMovement(level: Level, mode: Mode, fighter: Fighter, asset: String): Anim {
-        faithfulWorkerArt(level, mode, fighter, asset)?.let { return it }
+        faithfulPlayerArt(level, mode, fighter, asset)?.let { return it }
         if (isFirstArcade(level, mode) && isDefaultWorker(fighter) && (asset == "worker" || asset == "original_1")) {
             stageOneWorkerMotion[asset]?.let { return it }
         }
@@ -372,7 +379,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     }
 
     internal fun fighterDeath(level: Level, mode: Mode, fighter: Fighter, asset: String): Anim {
-        faithfulWorkerArt(level, mode, fighter, asset)?.let { return it }
+        faithfulPlayerArt(level, mode, fighter, asset)?.let { return it }
         if (isFirstArcade(level, mode) && isDefaultWorker(fighter) && asset == "death" && stageOneWorkerMotion.isNotEmpty()) {
             stageOneWorkerDeath?.let { return it }
         }
@@ -386,10 +393,10 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     }
 
     // Frame zero is the same standing pose used by the original status portrait.
-    // Keep non-default palettes and other heroes on their exact original sprites.
+    // Keep other palettes and heroes without this pack on their exact original sprites.
     internal fun stageStatusPortrait(g: Game): Anim {
         val hero = g.human
-        return faithfulWorkerArt(g.level, g.mode, hero, hero.character)
+        return faithfulPlayerArt(g.level, g.mode, hero, hero.character)
             ?: character(hero.character, hero.color)
     }
     /** Qualunque sprite a indici (bandiere, basi…) colorato con una palette giocatore. */
