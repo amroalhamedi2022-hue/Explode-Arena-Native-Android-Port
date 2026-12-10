@@ -469,7 +469,7 @@ class Game(
         return spectator ?: human
     }
 
-    private val bombAnim = assets.anim("bomb")
+    private val bombAnim = assets.stageNormalBomb(level, mode)
     private val shockwaveAnim = assets.anim("shockwave")
     // Dedicated paint: the visual-only ring must not alter the sprite paint.
     private val shockwavePaint = Paint().apply {
@@ -485,7 +485,7 @@ class Game(
         .associateWith { assets.stageAnim(level, it) }
     private val doorH = assets.stageAnim(level, "door_h")
     private val doorV = assets.stageAnim(level, "door_v")
-    private val keyAnim = assets.stageAnim(level, "key")
+    private val keyAnim = assets.stageKey(level, mode)
     private val neutralStation by lazy { assets.anim("station_neutral") }
     private val teamColor = intArrayOf(color, (color + 4) % 9)   // +4 come nel gioco originale
     private val sparkle = assets.anim("sparkle")

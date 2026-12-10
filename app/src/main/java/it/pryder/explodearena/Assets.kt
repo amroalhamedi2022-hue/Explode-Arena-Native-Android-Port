@@ -186,9 +186,40 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     private val stageOneBonusSprites = setOf("bonus_bomb", "bonus_fire_normal", "bonus_speed",
         "bonus_life", "bonus_fire", "bomb_cross", "bomb_kick", "bonus_random")
 
+    internal fun usesFaithfulStageOne(level: Level, mode: Mode): Boolean =
+        !previewRedesign && mode == Mode.ADVENTURE && level.index == 0 &&
+            level.sourceSha256 == ArenaBrickArt.STAGE_SHA
+
+    // The stage's authored icon language is atomic. If an atlas is missing
+    // or has the wrong frame contract, leave the whole family stock.
+    private val faithfulStageOnePickups by lazy {
+        val icons = LinkedHashMap<String, Anim>()
+        for (name in stageOneBonusSprites + setOf("key", "bomb")) {
+            val art = authoredStageStrip(name, "faithful-pickups/$name", density = 8)
+            if (art == null) {
+                icons.values.forEach { it.bitmap.recycle() }
+                return@lazy emptyMap()
+            }
+            icons[name] = art
+        }
+        icons
+    }
+
+    internal fun stageKey(level: Level, mode: Mode): Anim =
+        if (usesFaithfulStageOne(level, mode))
+            faithfulStageOnePickups["key"] ?: anim("key")
+        else stageAnim(level, "key")
+
+    internal fun stageNormalBomb(level: Level, mode: Mode): Anim =
+        if (usesFaithfulStageOne(level, mode))
+            faithfulStageOnePickups["bomb"] ?: anim("bomb")
+        else anim("bomb")
+
     // Remote and kick share filenames with live bombs in stock. Give their
     // collectibles a separate cache key so reskinning never changes a live bomb.
     internal fun stageBonus(level: Level, mode: Mode, name: String): Anim {
+        if (usesFaithfulStageOne(level, mode) && name in stageOneBonusSprites)
+            return faithfulStageOnePickups[name] ?: anim(name)
         if (!isFirstArcade(level, mode) || name !in stageOneBonusSprites) return anim(name)
         return cache.getOrPut("arcade01:pickup:$name") {
             authoredStageStrip(name, "pickups/$name") ?: anim(name)
@@ -214,6 +245,26 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     private val stageOneCrawler by lazy { authoredStageStrip("enemy_4", "actors/enemy_4") }
     private val stageOneWorkerDeath by lazy { authoredStageStrip("death", "worker/death") }
 
+    // The faithful appearance is atomic across standing, walking, and knockout.
+    // Other costumes and arenas still use their original indexed palettes.
+    private val faithfulWorker by lazy {
+        val pack = LinkedHashMap<String, Anim>()
+        for (name in listOf("worker", "original_1", "death")) {
+            val art = authoredStageStrip(name, "faithful-worker/$name", density = 8)
+            if (art == null) {
+                pack.values.forEach { it.bitmap.recycle() }
+                return@lazy emptyMap()
+            }
+            pack[name] = art
+        }
+        pack
+    }
+
+    private fun faithfulWorkerArt(level: Level, mode: Mode, fighter: Fighter, asset: String): Anim? =
+        if (!previewRedesign && mode == Mode.ADVENTURE && level.index == 0 &&
+            level.sourceSha256 == ArenaBrickArt.STAGE_SHA && isDefaultWorker(fighter))
+            faithfulWorker[asset] else null
+
     internal fun stageEnemyMovement(level: Level, mode: Mode, alien: Alien, asset: String): Anim {
         if (isFirstArcade(level, mode) && alien.creatureType == 4 && alien.creatureVariant == 1 && asset == "enemy_4") {
             stageOneCrawler?.let { return it }
@@ -222,6 +273,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     }
 
     internal fun fighterMovement(level: Level, mode: Mode, fighter: Fighter, asset: String): Anim {
+        faithfulWorkerArt(level, mode, fighter, asset)?.let { return it }
         if (isFirstArcade(level, mode) && isDefaultWorker(fighter) && (asset == "worker" || asset == "original_1")) {
             stageOneWorkerMotion[asset]?.let { return it }
         }
@@ -229,6 +281,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     }
 
     internal fun fighterDeath(level: Level, mode: Mode, fighter: Fighter, asset: String): Anim {
+        faithfulWorkerArt(level, mode, fighter, asset)?.let { return it }
         if (isFirstArcade(level, mode) && isDefaultWorker(fighter) && asset == "death" && stageOneWorkerMotion.isNotEmpty()) {
             stageOneWorkerDeath?.let { return it }
         }

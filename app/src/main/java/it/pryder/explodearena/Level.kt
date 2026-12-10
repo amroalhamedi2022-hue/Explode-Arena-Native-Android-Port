@@ -129,7 +129,7 @@ class Level(
             return Level(index, json.getInt("width"), json.getInt("height"), layers, objects,
                 json.getInt("gridW"), json.getInt("gridH"), grid, bricks, json.optInt("music", 0), json.optInt("bonusChance", 59),
                 ArenaRasterSpec.fingerprint(bytes)).apply {
-                if (previewRedesign) brickArt = ArenaBrickArt.load(assets, this, brickLayers)
+                brickArt = ArenaBrickArt.load(assets, this, brickLayers, previewRedesign)
             }
         }
 

@@ -84,7 +84,8 @@ def check_levels():
 
 def check_stage01_bricks(folder):
     path = folder / "brick-0751-0752-0766-0767.png"
-    require(set(folder.iterdir()) == {path}, "Unregistered stage 1 brick art")
+    faithful = folder / "brick-faithful.png"
+    require(set(folder.iterdir()) == {path, faithful}, "Unregistered stage 1 brick art")
     raw = (ASSETS / "levels/lvl000.json").read_bytes()
     kernel = (ROOT / "app/src/main/java/it/pryder/explodearena/ArenaBrickArt.kt").read_text()
     require(f'STAGE_SHA = "{hashlib.sha256(raw).hexdigest()}"' in kernel,
@@ -107,7 +108,33 @@ def check_stage01_bricks(folder):
     require(png_size(path) == (128, 128), "HD brick must be 8× a 16 px cell")
     with path.open("rb") as image:
         require(image.read(26)[25:26] == bytes([6]), "HD brick must be RGBA")
-    print("PASS stage 1 brick sprite: 42 exact original matches, stage binding, 8× RGBA")
+    require(png_size(faithful) == (128,128), "Faithful brick must remain 8× the original cell")
+    art = png_rgba_rows(faithful)
+    with (ASSETS / "tiles_arena.png").open("rb") as f:
+        f.seek(24)
+        rgba = f.read(5) == bytes([8,6,0,0,0])
+    require(rgba, "Expected stock tile atlas RGBA8")
+    atlas = png_rgba_rows(ASSETS/"tiles_arena.png")
+    cols = png_size(ASSETS/"tiles_arena.png")[0]//8
+    ids=(751,752,766,767)
+    totals=[[0,0,0],[0,0,0]]
+    n=0
+    for y in range(16):
+        for x in range(16):
+            tile=ids[y//8*2+x//8]
+            source=atlas[tile//cols*8+y%8]
+            at=4*(tile%cols*8+x%8)
+            new=art[y*8+4]
+            bt=4*(x*8+4)
+            old_opaque=source[at+3]>=128
+            require(old_opaque==(new[bt+3]>=128), "Faithful brick silhouette drift")
+            if old_opaque:
+                n+=1
+                for c in range(3):
+                    totals[0][c]+=source[at+c]
+                    totals[1][c]+=new[bt+c]
+    require(n>0 and max(abs(a-b)/n for a,b in zip(*totals))<=5, "Faithful brick palette drift")
+    print("PASS stage 1 brick sprite: 42 exact original matches, stage binding, 8× held pose and palette")
 
 
 def check_animation_strips():
@@ -143,7 +170,7 @@ def check_animation_strips():
     fx = {f"flame_{n}": (16, 16, 14, 8, 8)
           for n in ("center", "h", "v", "right", "left", "up", "down")}
     fx["brick_smoke"] = (32, 32, 20, 16, 16)
-    require({p.name for p in arcade.iterdir()} == ({f"{name}.png" for name in contracts | fx} | {"worker", "actors", "pickups", "deployed", "faithful-flame"}),
+    require({p.name for p in arcade.iterdir()} == ({f"{name}.png" for name in contracts | fx} | {"worker", "actors", "pickups", "deployed", "faithful-flame", "faithful-worker", "faithful-pickups"}),
             "Missing or unregistered stage 1 object artwork")
     for name, contract in (contracts | fx).items():
         w, h, count, ax, ay = contract
@@ -224,6 +251,7 @@ def check_animation_strips():
     print("PASS HD deployed remote and kick bombs, plus the 13-frame crawler puff")
 
     check_faithful_flame(anim, arcade / "faithful-flame")
+    check_faithful_worker(anim, arcade / "faithful-worker")
     print(f"PASS {len(files)} bundled animation strips: dimensions, pivots, and required assets")
 
 
@@ -302,6 +330,96 @@ def check_faithful_flame(anim, folder):
     print("PASS 98 faithful flame frames: exact stock logical silhouettes and same-phase RGB palette")
 
 
+
+def check_faithful_worker(anim, folder):
+    names = {"worker": 32, "original_1": 32, "death": 11}
+    require({p.name for p in folder.iterdir()} == {f"{name}.png" for name in names},
+            "Faithful worker must include idle, walk, and knockout as one skin")
+    pal = [bytes.fromhex(x[1:]) for x in json.loads((anim/"player_palettes.json").read_text())["players"][0]]
+    for name, count in names.items():
+        path = folder/f"{name}.png"
+        require(png_size(path) == (count*128,192), f"{name}: invalid 8× worker layout")
+        ref, art = png_rgba_rows(anim/f"{name}_idx.png"), png_rgba_rows(path)
+        for f in range(count):
+            old_totals, new_totals = [0,0,0], [0,0,0]
+            n = 0
+            for y in range(24):
+                for x in range(16):
+                    a, b = (16*f+x)*4, (128*f+8*x+4)*4
+                    old, new = ref[y][a+3]>=128, art[8*y+4][b+3]>=128
+                    require(old == new, f"{name} frame {f} logical pose changed at {x},{y}")
+                    if old:
+                        original = pal[ref[y][a]&15]
+                        for c in range(3):
+                            old_totals[c] += original[c]
+                            new_totals[c] += art[8*y+4][b+c]
+                        n += 1
+            if n:
+                require(max(abs(a-b)/n for a,b in zip(old_totals,new_totals))<=5,
+                        f"{name} frame {f}: original player's RGB balance drifted")
+    print("PASS 75 faithful worker frames: every stock pose, palette band and anchored silhouette preserved")
+
+
+def check_faithful_pickups():
+    anim = ASSETS / "anim"
+    folder = anim / "hd" / "arcade01" / "faithful-pickups"
+    meta = json.loads((anim / "meta.json").read_text())
+    names = {"key", "bomb", "bonus_bomb", "bonus_fire_normal", "bonus_speed", "bonus_life",
+             "bonus_fire", "bomb_cross", "bomb_kick", "bonus_random"}
+    require({p.stem for p in folder.iterdir()} == names, "Stage 1 icon family must be complete")
+    frame_count = 0
+    memory = 0
+    for name in sorted(names):
+        m = meta[name]
+        w, h, n = (m[k] for k in ("w", "h", "frames"))
+        high = folder / f"{name}.png"
+        require(png_size(high) == (w*n*8, h*8), f"{name}: invalid 8× icon strip dimensions")
+        old = png_rgba_rows(anim / f"{name}.png")
+        art = png_rgba_rows(high)
+        frame_count += n
+        memory += w*h*n*8*8*4
+        for f in range(n):
+            cells = [
+                (old[y][(f*w+x)*4+3] >= 128, art[8*y+4][(f*w*8+8*x+4)*4+3] >= 128)
+                for y in range(h) for x in range(w)
+            ]
+            intersection = sum(a and b for a, b in cells)
+            union = sum(a or b for a, b in cells)
+            require(union > 0 and intersection / union >= .75, f"{name} frame {f}: silhouette shifted")
+            def palette(rows, start, stop):
+                sums = [0, 0, 0]
+                count = 0
+                for row in rows:
+                    for i in range(start*4, stop*4, 4):
+                        if row[i+3] >= 128:
+                            count += 1
+                            for c in range(3):
+                                sums[c] += row[i+c]
+                return [v / count for v in sums]
+            base = palette(old, f*w, (f+1)*w)
+            redraw = palette(art, f*w*8, (f+1)*w*8)
+            require(max(abs(a-b) for a, b in zip(base, redraw)) <= 1,
+                    f"{name} frame {f}: original palette changed")
+    require(frame_count == 45 and memory < 4 * 1024 * 1024, "Stage 1 icon budget or frame count drift")
+    print(f"PASS {frame_count} faithful icon frames: 8× registered atlas, shape and same-frame palette")
+
+    text = ASSETS / "bitmap_text"
+    font = ASSETS / "hud" / "faithful01" / "game_0.png"
+    ow, oh = png_size(text / "game_0.png")
+    require(png_size(font) == (ow*4, oh*4), "Stage 1 original HUD must keep exact glyph bounds (4×)")
+    orig = png_rgba_rows(text / "game_0.png")
+    remaster = png_rgba_rows(font)
+    glyphs = json.loads((text / "game_0.json").read_text())["glyphs"]
+    for glyph in glyphs:
+        x, y, w, h = (glyph[k] for k in ("x", "y", "width", "height"))
+        for j in range(y, y+h):
+            for i in range(x, x+w):
+                old = orig[j][4*i+3] >= 128
+                new = remaster[4*j+2][(4*i+2)*4+3] >= 128
+                require(old == new, f"Stage 1 HUD glyph {glyph['ascii']}: shifted contour")
+    print(f"PASS {len(glyphs)} faithful HUD glyphs and original metrics")
+
+
 def check_arcade_hud():
     hud = ASSETS / "hud/arcade01"
     require({p.name for p in hud.iterdir()} == {"socket.png", "cap.png", "action.png"},
@@ -341,4 +459,5 @@ if __name__ == "__main__":
     check_levels()
     check_animation_strips()
     check_arcade_hud()
+    check_faithful_pickups()
     check_sounds()

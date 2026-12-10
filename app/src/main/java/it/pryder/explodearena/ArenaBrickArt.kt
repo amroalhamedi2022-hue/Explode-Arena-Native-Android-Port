@@ -32,10 +32,12 @@ internal class ArenaBrickArt private constructor(
     companion object {
         internal const val STAGE_SHA = "cf275564fc3be443852ce5c8f039a9070d4f451128125b13b6672a54590d79e9"
         private const val IMAGE = "levels/hd/lvl000/brick-0751-0752-0766-0767.png"
+        private const val FAITHFUL_IMAGE = "levels/hd/lvl000/brick-faithful.png"
         private const val PIXELS = 128 // 8× a logical 16 px cell
         private val stockTiles = intArrayOf(751, 752, 766, 767)
 
-        fun load(assets: AssetManager, level: Level, brickLayers: Set<Int>): ArenaBrickArt? {
+        fun load(assets: AssetManager, level: Level, brickLayers: Set<Int>,
+                 previewRedesign: Boolean): ArenaBrickArt? {
             if (level.index != 0 || level.sourceSha256 != STAGE_SHA) return null
             val layer = level.layers.getOrNull(brickLayers.singleOrNull() ?: return null) ?: return null
             val matches = BooleanArray(level.gridW * level.gridH) { i ->
@@ -44,12 +46,13 @@ internal class ArenaBrickArt private constructor(
                 stockTiles.indices.all { layer.tileAt(col + it % 2, row + it / 2) == stockTiles[it] }
             }
             if (!matches.any { it }) return null
+            val image = if (previewRedesign) IMAGE else FAITHFUL_IMAGE
             return try {
                 val bounds = BitmapFactory.Options().apply { inScaled = false; inJustDecodeBounds = true }
-                assets.open(IMAGE).use { BitmapFactory.decodeStream(it, null, bounds) }
+                assets.open(image).use { BitmapFactory.decodeStream(it, null, bounds) }
                 if (bounds.outMimeType != "image/png" || bounds.outWidth != PIXELS || bounds.outHeight != PIXELS) return null
                 val options = BitmapFactory.Options().apply { inScaled = false }
-                val bmp = assets.open(IMAGE).use { BitmapFactory.decodeStream(it, null, options) } ?: return null
+                val bmp = assets.open(image).use { BitmapFactory.decodeStream(it, null, options) } ?: return null
                 if (bmp.width != PIXELS || bmp.height != PIXELS || !bmp.hasAlpha()) {
                     bmp.recycle()
                     return null

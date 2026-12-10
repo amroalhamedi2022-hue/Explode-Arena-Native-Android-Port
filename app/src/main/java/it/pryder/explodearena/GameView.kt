@@ -95,6 +95,11 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     }
     private val hudBig = OriginalBitmapText(context.assets, "game_1")
     private val hudSmall = OriginalBitmapText(context.assets, "game_0")
+    private val faithfulHudSmall by lazy {
+        OriginalBitmapText(context.assets, "game_0", "hud/faithful01/game_0.png")
+    }
+    private fun matchHudSmall(g: Game) =
+        if (assets.usesFaithfulStageOne(g.level, g.mode)) faithfulHudSmall else hudSmall
     private val trophy = assets.anim("trophy")
     private val hudCup = assets.anim("hud_cup")
     private val hudTimerPanel = assets.anim("hud_timer")
@@ -768,17 +773,18 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             if (g.ctf) "$clock  SQUADRE ${g.captures[0]} - ${g.captures[1]}"
             else "$clock  PUNTI ${p.deathmatchScore}/${g.options.scoreLimit}"
         } else "VITE: ${maxOf(p.lives, 0)}  CHIAVI: ${if (p.keys.isEmpty()) "-" else p.keys.sorted().joinToString(" ")}"
+        val font = matchHudSmall(g)
         val hs = scale * 0.6f
-        screenText(c, hudSmall, info, w * 0.39f, y, hs, w * 0.74f)
+        screenText(c, font, info, w * 0.39f, y, hs, w * 0.74f)
         val vel = if (p.speed > Original.BASE_SPEED) 2 else 1
         val line2 = if (g.mode == Mode.ADVENTURE) {
             val life = "LIFE".mapIndexed { i, ch -> if (p.letters[i]) ch else '-' }.joinToString("")
             "PUNTI ${p.score}  $life  B${p.maxBombs} F${p.range} V$vel"
         } else if (!p.alive) "SPETTATORE: ${g.cameraTarget().character.uppercase()}" else "BOMBE ${p.maxBombs}  FUOCO ${p.range}  VEL $vel"
-        screenText(c, hudSmall, line2, w * 0.39f, y + hudSmall.height * hs * 1.25f, hs, w * 0.74f)
+        screenText(c, font, line2, w * 0.39f, y + font.height * hs * 1.25f, hs, w * 0.74f)
         if (g.deathmatch) {
             val board = g.fighters.joinToString("  ") { "${if (it === p) "TU" else it.character.take(3).uppercase()} ${g.battleScore(it)}" }
-            screenText(c, hudSmall, board, w * 0.39f, y + hudSmall.height * hs * 2.5f, hs, w * 0.74f)
+            screenText(c, font, board, w * 0.39f, y + font.height * hs * 2.5f, hs, w * 0.74f)
         }
         if (!g.roundConcluded) addButton(w * 0.78f, gameH + height * 0.015f, w * 0.97f, gameH + height * 0.065f, "MENU", Color.rgb(60, 60, 110)) {
             toggleMatchPause()
@@ -1009,7 +1015,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         // Action controls remain independent of the stick pointer.
         val (bombX, bombY, bombR) = touchControls.bomb
         val s = (bombR * 1.6f).toInt()
-        gameplayBomb.drawIn(c, (t * 3).toInt(),
+        assets.stageNormalBomb(g.level, g.mode).drawIn(c, (t * 3).toInt(),
             Rect((bombX - s / 2).toInt(), (bombY - s / 2).toInt(),
                 (bombX + s / 2).toInt(), (bombY + s / 2).toInt()), pixel)
         drawDetonate(c, g)
@@ -1085,12 +1091,13 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     }
 
     private fun drawButtons(c: Canvas) {
+        val font = game?.let(::matchHudSmall) ?: hudSmall
         for (b in buttons) {
             if (b.label.isEmpty()) continue
             fill.color = b.color
             c.drawRoundRect(b.rect, 14f, 14f, fill)
-            val k = b.rect.height() * 0.5f / hudSmall.height
-            screenText(c, hudSmall, b.label, b.rect.centerX(), b.rect.centerY() - hudSmall.height * k / 2f, k, b.rect.width() * 0.9f)
+            val k = b.rect.height() * 0.5f / font.height
+            screenText(c, font, b.label, b.rect.centerX(), b.rect.centerY() - font.height * k / 2f, k, b.rect.width() * 0.9f)
         }
     }
 

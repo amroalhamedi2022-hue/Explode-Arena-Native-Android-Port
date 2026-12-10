@@ -13,12 +13,25 @@ import org.json.JSONObject
  * Font bitmap originali estratti da menu.nps / explode.nps (ASCII 32..126).
  * menu_0/game_0 = piccolo bianco (10 px), menu_1/game_1 = grande dorato (18 px).
  */
-class OriginalBitmapText(assets: AssetManager, name: String) {
-    private data class Glyph(val src: Rect, val advance: Int)
-    private val atlas: Bitmap = assets.open("bitmap_text/$name.png").use {
+class OriginalBitmapText(assets: AssetManager, name: String, faithfulAtlas: String? = null) {
+    private data class Glyph(val src: Rect, val width: Int, val height: Int, val advance: Int)
+    private val stock: Bitmap = assets.open("bitmap_text/$name.png").use {
         BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false })
             ?: error("Impossibile leggere bitmap_text/$name.png")
     }
+    private val highDensity: Bitmap? = faithfulAtlas?.let { path ->
+        try {
+            val size = BitmapFactory.Options().apply { inJustDecodeBounds = true; inScaled = false }
+            assets.open(path).use { BitmapFactory.decodeStream(it, null, size) }
+            if (size.outWidth != stock.width * 4 || size.outHeight != stock.height * 4 ||
+                size.outMimeType != "image/png") null
+            else assets.open(path).use {
+                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false })
+            }?.let { if (it.hasAlpha()) it else { it.recycle(); null } }
+        } catch (_: java.io.IOException) { null }
+    }
+    private val atlas = highDensity ?: stock
+    private val density = if (highDensity == null) 1 else 4
     private val metadata = JSONObject(assets.open("bitmap_text/$name.json").bufferedReader().use { it.readText() })
     val height: Int = metadata.getInt("height")
     private val spacing = metadata.optInt("spacing", 0)
@@ -26,10 +39,12 @@ class OriginalBitmapText(assets: AssetManager, name: String) {
         Array(array.length()) { i ->
             val g = array.getJSONObject(i)
             val x = g.getInt("x"); val y = g.getInt("y")
-            Glyph(Rect(x, y, x + g.getInt("width"), y + g.getInt("height")), g.getInt("advance"))
+            val w = g.getInt("width"); val h = g.getInt("height")
+            Glyph(Rect(x * density, y * density, (x+w) * density, (y+h) * density),
+                w, h, g.getInt("advance"))
         }
     }
-    private val paint = Paint().apply { isFilterBitmap = false; isAntiAlias = false; isDither = false }
+    private val paint = Paint().apply { isFilterBitmap = density > 1; isAntiAlias = false; isDither = false }
     private val dest = RectF()
 
     private fun glyph(c: Char): Glyph {
@@ -46,7 +61,7 @@ class OriginalBitmapText(assets: AssetManager, name: String) {
         var left = if (centered) x - measure(value, scale) / 2f else x
         for (c in value) {
             val g = glyph(c)
-            dest.set(left, y, left + g.src.width() * scale, y + g.src.height() * scale)
+            dest.set(left, y, left + g.width * scale, y + g.height * scale)
             canvas.drawBitmap(atlas, g.src, dest, paint)
             left += (g.advance + spacing) * scale
         }
