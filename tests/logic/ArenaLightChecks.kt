@@ -28,5 +28,20 @@ internal fun checkArenaLights() {
     check(m.pixels.maxOf{it ushr 24}<=76)
     m.render(emptyList()){_,_->false}
     check(m.pixels.all{it==0})
+    // Locked door blocks opposite receiver; opening it restores illumination.
+    val gate = { x:Int,y:Int -> (x==1 && y==1) || y==1 && x!=1 }
+    val north=listOf(ArenaLightField.Light(24f,8f,48,65))
+    m.render(north,receiveFaces=true,blocked=gate)
+    val closedH=m.gateGrades(24f,24f,true)
+    check((closedH and 15)>0 && closedH ushr 4==0)
+    val open = { x:Int,y:Int -> y==1 && x!=1 }
+    m.render(north,receiveFaces=true,blocked=open)
+    check(m.gateGrades(24f,24f,true) ushr 4>0)
+    m.render(listOf(ArenaLightField.Light(8f,24f,48,65)),receiveFaces=true,blocked=wall)
+    val closedV=m.gateGrades(24f,24f,false)
+    check((closedV and 15)>0 && closedV ushr 4==0)
+    m.render(emptyList(),receiveFaces=true,blocked=gate)
+    check(m.gateGrades(24f,24f,true)==0 && m.propGrade(18f,18f)==0)
+    println("PASS warm prop receiver grades, near/far gate faces, open passage and unlit fallback")
     println("PASS 2D light falloff, occlusion, corner blocking, max intensity and complete cleanup")
 }

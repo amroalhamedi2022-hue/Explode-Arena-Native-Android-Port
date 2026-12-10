@@ -48,4 +48,6 @@ class ArenaLighting { fun ground(c:Canvas,g:Game) {}
  fun actorContact(c:Canvas,a:Anim,f:Int,x:Float,y:Float,fy:Float,rx:Float) {}
  fun illuminate(c:Canvas) {}
  fun material(p:Paint,x:Float,y:Float):Paint=p
+ fun propMaterial(p:Paint,x:Float,y:Float):Paint=p
+ fun drawGate(c:Canvas,a:Anim,f:Int,x:Float,y:Float,horizontal:Boolean,p:Paint)=a.draw(c,f,x,y,p)
  fun contact(c:Canvas,x:Float,y:Float,rx:Float,ry:Float) {} }

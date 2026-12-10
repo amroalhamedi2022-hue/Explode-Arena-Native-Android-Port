@@ -162,6 +162,45 @@ internal class ArenaLighting(private val level: Level) {
         return litPaint
     }
 
+    private fun propPaint(p: Paint, grade: Int): Paint {
+        if (grade == 0) return p
+        litPaint.set(p)
+        litPaint.colorFilter = materialGrades[grade]
+        return litPaint
+    }
+
+    fun propMaterial(p: Paint, x: Float, y: Float): Paint =
+        if (lights.isEmpty()) p else propPaint(p, field.propGrade(x, y))
+
+    /** Keep the shadow side of a closed gate from receiving its bright face's grade. */
+    fun drawGate(c: Canvas, a: Anim, frame: Int, x: Float, y: Float, horizontal: Boolean, p: Paint) {
+        if (lights.isEmpty()) {
+            a.draw(c,frame,x,y,p)
+            return
+        }
+        val grades = field.gateGrades(x,y,horizontal)
+        val first = grades and 15
+        val second = grades ushr 4
+        if (first == second) {
+            a.draw(c,frame,x,y,propPaint(p,first))
+            return
+        }
+        val left = (x-a.ax).toInt().toFloat()
+        val top = (y-a.ay).toInt().toFloat()
+        val right = left+a.w
+        val bottom = top+a.h
+        // Identical pivot and frame on both sides. Complementary clips partition
+        // the original sprite; they neither add a plate nor change silhouettes.
+        c.save()
+        if (horizontal) c.clipRect(left,top,right,y) else c.clipRect(left,top,x,bottom)
+        a.draw(c,frame,x,y,propPaint(p,first))
+        c.restore()
+        c.save()
+        if (horizontal) c.clipRect(left,y,right,bottom) else c.clipRect(x,top,right,bottom)
+        a.draw(c,frame,x,y,propPaint(p,second))
+        c.restore()
+    }
+
     fun actorContact(c: Canvas, art: Anim, frame: Int, spriteX: Float, spriteY: Float,
                      fallbackY: Float, fallbackRx: Float) {
         c.save()

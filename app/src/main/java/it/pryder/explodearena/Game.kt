@@ -1421,10 +1421,13 @@ class Game(
             val a = bonusAnims[bn.type] ?: continue
             // le lettere usano un frame fisso dell'animazione L-I-F-E
             val frame = if (bn.letter >= 0) bn.letter else (bn.t * 6f).toInt()
-            a.draw(c, frame, bn.cx * Level.CELL + 8f, bn.cy * Level.CELL + 8f, p)
+            val x = bn.cx * Level.CELL + 8f; val y = bn.cy * Level.CELL + 8f
+            a.draw(c, frame, x, y, light?.propMaterial(p,x,y) ?: p)
         }
-        for (k in keyItems) if (!k.taken && level.cell(k.cx, k.cy) != Level.BRICK)
-            keyAnim.draw(c, (k.t * 8f).toInt(), k.cx * Level.CELL + 8f, k.cy * Level.CELL + 8f, p)
+        for (k in keyItems) if (!k.taken && level.cell(k.cx, k.cy) != Level.BRICK) {
+            val x = k.cx * Level.CELL + 8f; val y = k.cy * Level.CELL + 8f
+            keyAnim.draw(c, (k.t * 8f).toInt(), x, y, light?.propMaterial(p,x,y) ?: p)
+        }
         for (b in bases) {
             if (!ctf || !b.onGround) continue
             val col = teamColor[b.team]
@@ -1438,7 +1441,8 @@ class Game(
         for (d in doors) {
             val a = if (d.horizontal) doorH else doorV
             val frame = if (d.open) minOf((d.openT * 8f).toInt(), a.frames - 1) else 0
-            a.draw(c, frame, d.cx * Level.CELL + 8f, d.cy * Level.CELL + 8f, p)
+            val x = d.cx * Level.CELL + 8f; val y = d.cy * Level.CELL + 8f
+            if (light == null) a.draw(c, frame, x, y, p) else light.drawGate(c,a,frame,x,y,d.horizontal,p)
         }
         for (b in bombs) {
             val anim=if (b.slideDir>=0) kickedBombAnim else if (b.remote) remoteBombAnim else bombAnim
@@ -1466,7 +1470,8 @@ class Game(
                         ctfReappear.draw(c, (w.reappearT * Original.TICKS_PER_SECOND / 2).toInt().coerceAtMost(8), w.x, w.y - 5f, p)
                     } else if (w.dyingT >= 0f) {
                         val clip = OriginalCharacterMotion.death(w.character)
-                        assets.fighterDeath(level, mode, w, clip.asset).draw(c, clip.at(w.dyingT, false), w.x, w.spriteY, p)
+                        assets.fighterDeath(level, mode, w, clip.asset).draw(c, clip.at(w.dyingT, false), w.x, w.spriteY,
+                            light?.propMaterial(p,w.x,w.y) ?: p)
                     }
                     continue
                 }

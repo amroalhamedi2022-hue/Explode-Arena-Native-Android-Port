@@ -23,6 +23,16 @@ internal class ArenaLightField(worldW: Int, worldH: Int) {
         strength[(y.toInt()/SAMPLE).coerceIn(0,height-1)*width +
             (x.toInt()/SAMPLE).coerceIn(0,width-1)]
 
+    /** Restrained receiver response from the same occluded field as the sand. */
+    fun propGrade(x: Float, y: Float): Int = (energyAt(x, y) / 5).coerceIn(0, 8)
+
+    /** Low nibble: north/west face; high nibble: south/east face. */
+    fun gateGrades(x: Float, y: Float, horizontal: Boolean): Int {
+        val dx = if (horizontal) 0f else 6f
+        val dy = if (horizontal) 6f else 0f
+        return propGrade(x-dx, y-dy) or (propGrade(x+dx, y+dy) shl 4)
+    }
+
     /** One shared directional penumbra and contact edge, receiving on walkable sand only. */
     fun shadows(out: IntArray, blocked: (Int, Int) -> Boolean) {
         require(out.size == pixels.size)
