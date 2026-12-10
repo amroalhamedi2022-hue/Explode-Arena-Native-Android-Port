@@ -19,7 +19,30 @@ internal class ArenaLightField(worldW: Int, worldH: Int) {
     val pixels = IntArray(width * height)
     private val strength = IntArray(width * height)
 
-    fun render(lights: List<Light>, blocked: (Int, Int) -> Boolean) {
+    fun energyAt(x: Float, y: Float): Int =
+        strength[(y.toInt()/SAMPLE).coerceIn(0,height-1)*width +
+            (x.toInt()/SAMPLE).coerceIn(0,width-1)]
+
+    /** One shared directional penumbra and contact edge, receiving on walkable sand only. */
+    fun shadows(out: IntArray, blocked: (Int, Int) -> Boolean) {
+        require(out.size == pixels.size)
+        for (py in 0 until height) for (px in 0 until width) {
+            val x = px*SAMPLE+SAMPLE/2
+            val y = py*SAMPLE+SAMPLE/2
+            fun at(dx: Int, dy: Int) =
+                blocked(Math.floorDiv(x+dx,CELL),Math.floorDiv(y+dy,CELL))
+            var opacity = 0
+            if (!at(0,0)) {
+                if (at(-8,-5)) opacity += 21
+                if (at(-6,-3)) opacity += 20
+                if (at(-4,-2)) opacity += 21
+                if (at(2,0) || at(0,2) || at(-2,0) || at(0,-2)) opacity += 20
+            }
+            out[py*width+px] = if(opacity==0) 0 else (opacity shl 24) or 0x00271b15
+        }
+    }
+
+    fun render(lights: List<Light>, receiveFaces: Boolean = false, blocked: (Int, Int) -> Boolean) {
         strength.fill(0)
         for (i in 0 until min(MAX_LIGHTS,lights.size)) {
             val light = lights[i]
@@ -36,9 +59,21 @@ internal class ArenaLightField(worldW: Int, worldH: Int) {
                 val dx = x-light.x; val dy = y-light.y
                 val q = 1f-(dx*dx+dy*dy)/square
                 if (q <= 0f) continue
-                val value=(opacity*q*q).toInt()
+                val cx=floor(x/CELL).toInt(); val cy=floor(y/CELL).toInt()
+                val surface=blocked(cx,cy)
+                if (surface && !receiveFaces) continue
+                val response = if (!surface) 1f else {
+                    // Only the near face receives warm light; the rest of this cell
+                    // still occludes anything behind it.
+                    val u=x-cx*CELL; val v=y-cy*CELL
+                    val sx=floor(light.x/CELL).toInt(); val sy=floor(light.y/CELL).toInt()
+                    val a=if(sx<cx) u else if(sx>cx) CELL-u else CELL.toFloat()
+                    val b=if(sy<cy) v else if(sy>cy) CELL-v else CELL.toFloat()
+                    (.68f-min(a,b)*.085f).coerceAtLeast(0f)
+                }
+                val value=(opacity*q*q*response).toInt()
                 val p=py*width+px
-                if (value<=strength[p] || !visible(light.x, light.y, x, y, blocked)) continue
+                if (value<=strength[p] || !trace(light.x, light.y, x, y, surface, blocked)) continue
                 strength[p]=value
             }
         }
@@ -50,7 +85,10 @@ internal class ArenaLightField(worldW: Int, worldH: Int) {
 
     /** Grid DDA with conservative corner crossing to prevent light leaks between touching walls. */
     internal fun visible(sx: Float, sy: Float, dx: Float, dy: Float,
-                         blocked: (Int, Int) -> Boolean): Boolean {
+                         blocked: (Int, Int) -> Boolean): Boolean = trace(sx,sy,dx,dy,false,blocked)
+
+    private fun trace(sx: Float, sy: Float, dx: Float, dy: Float, receiveFace: Boolean,
+                      blocked: (Int, Int) -> Boolean): Boolean {
         var x=floor(sx/CELL).toInt(); var y=floor(sy/CELL).toInt()
         val ex=floor(dx/CELL).toInt(); val ey=floor(dy/CELL).toInt()
         if (blocked(x,y)) return false
@@ -69,7 +107,7 @@ internal class ArenaLightField(worldW: Int, worldH: Int) {
                 x+=stepX;y+=stepY;tx+=stepTX;ty+=stepTY
             } else if (tx<ty) { x+=stepX;tx+=stepTX }
             else { y+=stepY;ty+=stepTY }
-            if(blocked(x,y)) return false
+            if(blocked(x,y) && !(receiveFace && x==ex && y==ey)) return false
         }
         return true
     }

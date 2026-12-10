@@ -1393,11 +1393,15 @@ class Game(
                 // Come nell'EXE: lampeggio grafico anche se occupato; collisione solo alla scadenza.
                 level.drawBrick(c, assets.tiles, cx, cy, p)
             }
+        light?.illuminate(c)
         if (light != null) {
-            for (b in bombs) light.contact(c,b.x,b.y+4f,5.6f,2.3f)
+            for (b in bombs) light.contact(c,b.x,b.y+5f,6.2f,2.5f)
             for (a in aliens) if (a.alive) light.contact(c,a.x,a.y+1.5f,5.0f,2.2f)
             for (f in fighters) if (f.alive && !f.out &&
-                (f.invulnerable<=0f || ((time*10).toInt()%2!=0))) light.contact(c,f.x,f.y+4f,4.7f,2.0f)
+                (f.invulnerable<=0f || ((time*10).toInt()%2!=0))) light.contact(c,f.x,f.y+4f,5.2f,2.2f)
+            for (b in bonuses) if (b.hidden <= 0f) light.contact(c,b.cx*16+8f,b.cy*16+12f,4.9f,2.1f)
+            for (k in keyItems) if (!k.taken && level.cell(k.cx,k.cy)!=Level.BRICK)
+                light.contact(c,k.cx*16+8f,k.cy*16+12f,4.4f,1.9f)
         }
         for (bn in bonuses) if (bn.hidden <= 0f) {
             val a = bonusAnims[bn.type] ?: continue
@@ -1424,7 +1428,7 @@ class Game(
         }
         for (b in bombs) {
             val anim=if (b.slideDir>=0) kickedBombAnim else if (b.remote) remoteBombAnim else bombAnim
-            anim.draw(c,(b.animT*10f).toInt(),b.x,b.y,p)
+            anim.draw(c,(b.animT*10f).toInt(),b.x,b.y,light?.material(p,b.x,b.y) ?: p)
         }
         for (fl in flames) {
             val a = flameAnims[fl.kind] ?: continue
@@ -1441,7 +1445,7 @@ class Game(
         for (w in drawables) {
             if (w is Alien) {
                 val clip = OriginalCharacterMotion.enemyMovement(w.creatureType, w.dir, w.visualMoving)
-                assets.stageEnemyMovement(level, mode, w, clip.asset).draw(c, clip.at(w.visualT), w.x, w.y - OriginalCharacterMotion.enemyYOffset(w.creatureType), p)
+                assets.stageEnemyMovement(level, mode, w, clip.asset).draw(c, clip.at(w.visualT), w.x, w.y - OriginalCharacterMotion.enemyYOffset(w.creatureType), light?.material(p,w.x,w.y) ?: p)
             } else if (w is Fighter) {
                 if (!w.alive) {
                     if (ctf && w.reappearT >= 0f) {
@@ -1454,7 +1458,7 @@ class Game(
                 }
                 if (w.invulnerable <= 0f || ((time * 10).toInt() % 2 != 0)) {
                     val clip = OriginalCharacterMotion.movement(w.character, w.dir, w.visualMoving)
-                    assets.fighterMovement(level, mode, w, clip.asset).draw(c, clip.at(w.visualT), w.x, w.spriteY, p)
+                    assets.fighterMovement(level, mode, w, clip.asset).draw(c, clip.at(w.visualT), w.x, w.spriteY, light?.material(p,w.x,w.y) ?: p)
                 }
                 w.carrying?.let { b -> assets.tintedAnim("flag", teamColor[b.team]).draw(c, Original.ctfFlagFrame(b.t, w.dir), w.x + 4f, w.y - 14f, p) }
             }
