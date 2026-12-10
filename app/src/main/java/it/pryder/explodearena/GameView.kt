@@ -37,6 +37,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     }
     private val aiSessionRandom = OriginalRandom.fromClock()
     private val lock = Any()
+    private var hasTouchGesture = false
+    private var inputWindowFocused = false
 
     private var screen = Screen.SPLASH
     private var transitionDirection = 0
@@ -212,6 +214,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                             if (!activeGame.human.alive || !activeGame.acceptsCommands) resetJoystick()
                         }
                         if (activeGame.finished && !resultAnnounced) {
+                            cancelGameplayTouch()
                             resultAnnounced = true
                             if (activeGame.mode == Mode.BATTLE) {
                                 series.record(activeGame.roundWinner)
@@ -254,7 +257,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         val sequence = listOf(Screen.MAIN, Screen.SELECT, Screen.MODES)
         val from = sequence.indexOf(screen); val to = sequence.indexOf(s)
         transitionDirection = if (from >= 0 && to >= 0) (to - from).coerceIn(-1, 1) else 0
-        screen = s; screenT = 0f; resetJoystick(); menuNotice = ""
+        screen = s; screenT = 0f; cancelGameplayTouch(); menuNotice = ""
         if (s == Screen.OPTIONS) optionFocus = 2
         buttons.clear()
         if (s != Screen.PLAY) assets.playMusic("menu")
@@ -701,7 +704,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         resultAnnounced = false
         campaignJustCompleted = false
         preferences.edit().putInt("hero", charIndex).putInt("hero_color", color).apply()
-        screen = Screen.PLAY; screenT = 0f; resetJoystick()
+        screen = Screen.PLAY; screenT = 0f; cancelGameplayTouch()
         assets.play("menu_select")
         assets.playMusic(GameMusic.track(g.mode, g.ctf, g.level.music, series.round))
         assets.startMusic()
@@ -948,7 +951,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private fun toggleMatchPause() {
         val g = game ?: return
         if (g.roundConcluded) return
-        buttons.clear(); resetJoystick()
+        buttons.clear(); cancelGameplayTouch()
         arenaClock.reset()
         g.setPaused(!g.paused)
         if (g.paused) assets.pauseMusic() else assets.startMusic()
@@ -1129,16 +1132,32 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     }
 
     // ---------------- input ----------------
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        synchronized(lock) {
+            inputWindowFocused = hasWindowFocus
+            if (!hasWindowFocus) cancelGameplayTouch()
+        }
+    }
+
     override fun onTouchEvent(e: MotionEvent): Boolean {
         synchronized(lock) {
+            if (!running || !inputWindowFocused) {
+                cancelGameplayTouch()
+                return true
+            }
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) hasTouchGesture = true
+            if (!hasTouchGesture) return true
             val g = game
-            val canPlay = running && screen == Screen.PLAY && g != null && g.acceptsCommands && g.human.alive
+            val canPlay = screen == Screen.PLAY && g != null && g.acceptsCommands && g.human.alive
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                     if (e.actionMasked == MotionEvent.ACTION_DOWN) resetJoystick()
                     val idx = e.actionIndex
                     val x = e.getX(idx); val y = e.getY(idx)
-                    val btn = buttons.lastOrNull { it.rect.contains(x, y) }
+                    // More fingers may operate concurrent live controls, never stale menu/pause buttons.
+                    val btn = if (e.actionMasked == MotionEvent.ACTION_DOWN || canPlay)
+                        buttons.lastOrNull { it.rect.contains(x, y) } else null
                     when {
                         btn != null -> btn.action()
                         canPlay && joystick.capture(e.getPointerId(idx), x, y, touchControls.stick) -> applyJoystick()
@@ -1155,7 +1174,10 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                 }
                 MotionEvent.ACTION_POINTER_UP ->
                     if (joystick.release(e.getPointerId(e.actionIndex))) applyJoystick()
-                MotionEvent.ACTION_UP -> resetJoystick() // A completed fast action tap stays queued.
+                MotionEvent.ACTION_UP -> {
+                    hasTouchGesture = false
+                    resetJoystick() // A completed fast action tap stays queued.
+                }
                 MotionEvent.ACTION_CANCEL -> cancelGameplayTouch()
             }
         }
@@ -1163,6 +1185,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     }
 
     private fun cancelGameplayTouch() {
+        hasTouchGesture = false
         resetJoystick()
         game?.cancelHumanInput()
     }

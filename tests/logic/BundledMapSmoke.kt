@@ -107,6 +107,14 @@ internal fun testBundledMaps(path: String) {
     check(ctfDetonations.count { it > 0 } >= 10)
     println("PASS CTF played through ${ctfDetonations.size} bundled maps: real movement, ${ctfDetonations.sum()} brick-clearing detonations, pickups, deliveries and winner results")
 
+    for (id in ArenaCatalog.battle) {
+        checkBattleGoal(id,maps.getValue(id)::level,lms=false)
+        checkBattleGoal(id,maps.getValue(id)::level,lms=true)
+    }
+    println("PASS goal-driven Deathmatch and Last Man Standing: 46 packaged-arena cases without a time limit")
+    for (id in ArenaCatalog.domination) checkDominationGoal(id,maps.getValue(id)::level)
+    println("PASS goal-driven Domination: 17 real maps, capture and exact 16-tick scores to a frozen result")
+
     val modes = linkedMapOf(
         "Arcade" to ArenaCatalog.adventure,
         "Deathmatch" to ArenaCatalog.battle,
