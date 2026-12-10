@@ -128,3 +128,23 @@ effects; the worker knockout does not affect other costumes or modes.
 
 Both atlases are 6× transparent sprites. Their decoded footprints total
 `1,787,904` bytes. Missing or malformed HD files fall back to stock.
+
+## Collectible items and LIFE letters
+
+The first Arcade stage has eight newly authored pickup strips (36 frames):
+capacity/token `bonus_bomb`, amber range `bonus_fire_normal`, speed
+`bonus_speed`, ruby super-range `bonus_fire`, green-plus remote
+`bomb_cross`, sweep-line kick `bomb_kick`, spinning mystery
+`bonus_random`, and the four fixed L/I/F/E frames in `bonus_life`.
+The mystery icon stays generic for all six temporary outcomes, rather than
+spoiling the random effect. The original draw footprints and pivots
+remain 16×16 at (8,8), except the existing 16×24 mystery at (8,12).
+The new 6× pack keeps the native six-frame-per-second animation clock
+and derives the mystery turn and small pulse offsets from the stock frame
+envelopes. No stock pixels are used in the replacement artwork.
+
+A stage-checksum-gated pickup cache avoids modifying `bomb_cross` and
+`bomb_kick` used for deployed bombs. Removing an authored file gives
+exact stock fallback for that icon. Other maps and modes are unchanged.
+Pack size: 1,622,016 bytes decoded. No effect weights, timers, hidden
+interval, collection rules, score, life cap, placement, or sound changes.

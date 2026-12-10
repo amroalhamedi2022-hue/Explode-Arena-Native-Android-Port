@@ -142,7 +142,7 @@ def check_animation_strips():
     fx = {f"flame_{n}": (16, 16, 14, 8, 8)
           for n in ("center", "h", "v", "right", "left", "up", "down")}
     fx["brick_smoke"] = (32, 32, 20, 16, 16)
-    require({p.name for p in arcade.iterdir()} == ({f"{name}.png" for name in contracts | fx} | {"worker", "actors"}),
+    require({p.name for p in arcade.iterdir()} == ({f"{name}.png" for name in contracts | fx} | {"worker", "actors", "pickups"}),
             "Missing or unregistered stage 1 object artwork")
     for name, contract in (contracts | fx).items():
         w, h, count, ax, ay = contract
@@ -184,6 +184,26 @@ def check_animation_strips():
         with path.open("rb") as image:
             require(image.read(26)[25:26] == bytes([6]), f"{name}: expected RGBA PNG")
     print("PASS Stage 1 creature roster, 32 crawler frames and 11 worker knockout frames")
+
+    pickups = arcade / "pickups"
+    skins = {"bonus_bomb": 1, "bonus_fire_normal": 3, "bonus_speed": 4,
+             "bonus_life": 4, "bonus_fire": 3, "bomb_cross": 3, "bomb_kick": 2, "bonus_random": 16}
+    require({p.name for p in pickups.iterdir()} == {f"{n}.png" for n in skins},
+            "Missing or unregistered Stage 1 pickup art")
+    decoded = 0
+    for name, count in skins.items():
+        m = meta[name]
+        h = 24 if name == "bonus_random" else 16
+        require(tuple(m[k] for k in ("w", "h", "frames", "ax", "ay")) == (16, h, count, 8, h//2),
+                f"{name}: original pickup geometry or frame count changed")
+        path = pickups / f"{name}.png"
+        width, height = png_size(path)
+        require((width, height) == (96*count, 6*h), f"{name}: invalid HD pickup dimensions")
+        with path.open("rb") as image:
+            require(image.read(26)[25:26] == bytes([6]), f"{name}: expected RGBA PNG")
+        decoded += width*height*4
+    require(decoded <= 2 * 1024 * 1024, "Stage 1 pickup pack exceeds budget")
+    print("PASS 8 Stage 1 pickup strips: 36 frames with original anchors, less than 2 MiB decoded")
 
     print(f"PASS {len(files)} bundled animation strips: dimensions, pivots, and required assets")
 

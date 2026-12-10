@@ -492,13 +492,13 @@ class Game(
     private val remoteBombAnim by lazy { assets.anim("bomb_cross") }
     private val kickedBombAnim by lazy { assets.anim("bomb_kick") }
     private val bonusAnims = mapOf(
-        "bomb" to assets.anim("bonus_bomb"), "fire" to assets.anim("bonus_fire_normal"), "speed" to assets.anim("bonus_speed"),
-        "life" to assets.anim("bonus_life"), "superfire" to assets.anim("bonus_fire"),
-        "remote" to assets.anim("bomb_cross"), "kick" to assets.anim("bomb_kick"),
-        "reverse" to assets.anim("bonus_random"), "slow" to assets.anim("bonus_random"),
-        "autobomb" to assets.anim("bonus_random"), "fast" to assets.anim("bonus_random"),
-        "pierce" to assets.anim("bonus_random"), "ghost" to assets.anim("bonus_random"),
-    )
+        "bomb" to "bonus_bomb", "fire" to "bonus_fire_normal", "speed" to "bonus_speed",
+        "life" to "bonus_life", "superfire" to "bonus_fire",
+        "remote" to "bomb_cross", "kick" to "bomb_kick",
+        "reverse" to "bonus_random", "slow" to "bonus_random",
+        "autobomb" to "bonus_random", "fast" to "bonus_random",
+        "pierce" to "bonus_random", "ghost" to "bonus_random",
+    ).mapValues { (_, asset) -> assets.stageBonus(level, mode, asset) }
 
     init {
         val starts = level.objects.filter { it.kind == 63 }

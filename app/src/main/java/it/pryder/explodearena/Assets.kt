@@ -139,7 +139,7 @@ class Assets(context: Context) {
         val sources = listOf("worker", "original_1")
         val art = LinkedHashMap<String, Anim>()
         for (name in sources) {
-            val replacement = authoredActor(name, "worker/$name")
+            val replacement = authoredStageStrip(name, "worker/$name")
             if (replacement == null) {
                 art.values.forEach { it.bitmap.recycle() }
                 return@lazy emptyMap()
@@ -155,15 +155,27 @@ class Assets(context: Context) {
     private fun isDefaultWorker(fighter: Fighter): Boolean =
         fighter.character == "worker" && fighter.color == 0
 
-    private fun authoredActor(name: String, path: String): Anim? {
+    private fun authoredStageStrip(name: String, path: String): Anim? {
         val m = meta.getJSONObject(name)
         val strip = SpriteStrip(m.getInt("w"), m.getInt("h"), m.getInt("frames"))
         val bmp = hdStrip("anim/hd/arcade01/$path.png", strip, 6) ?: return null
         return Anim(bmp, strip.width, strip.height, strip.frames, m.getInt("ax"), m.getInt("ay"))
     }
 
-    private val stageOneCrawler by lazy { authoredActor("enemy_4", "actors/enemy_4") }
-    private val stageOneWorkerDeath by lazy { authoredActor("death", "worker/death") }
+    private val stageOneBonusSprites = setOf("bonus_bomb", "bonus_fire_normal", "bonus_speed",
+        "bonus_life", "bonus_fire", "bomb_cross", "bomb_kick", "bonus_random")
+
+    // Remote and kick share filenames with live bombs in stock. Give their
+    // collectibles a separate cache key so reskinning never changes a live bomb.
+    internal fun stageBonus(level: Level, mode: Mode, name: String): Anim {
+        if (!isFirstArcade(level, mode) || name !in stageOneBonusSprites) return anim(name)
+        return cache.getOrPut("arcade01:pickup:$name") {
+            authoredStageStrip(name, "pickups/$name") ?: anim(name)
+        }
+    }
+
+    private val stageOneCrawler by lazy { authoredStageStrip("enemy_4", "actors/enemy_4") }
+    private val stageOneWorkerDeath by lazy { authoredStageStrip("death", "worker/death") }
 
     internal fun stageEnemyMovement(level: Level, mode: Mode, alien: Alien, asset: String): Anim {
         if (isFirstArcade(level, mode) && alien.creatureType == 4 && alien.creatureVariant == 1 && asset == "enemy_4") {
