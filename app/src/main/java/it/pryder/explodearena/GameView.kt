@@ -43,7 +43,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private var screenT = 0f          // secondi da quando la schermata è aperta
     private var mode = Mode.BATTLE
     private var multiplayerMenu = false
-    private var mainSelection = 1
+    private var mainSelection = 0
     private var modeSelection = 1
     private var heroColorFocus = false
     private var menuNotice = ""
@@ -98,7 +98,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private val faithfulHudSmall by lazy {
         OriginalBitmapText(context.assets, "game_0", "hud/faithful01/game_0.png")
     }
-    private val faithfulStageHud by lazy { FaithfulStageHud(context.assets) }
+    private val unifiedArcadeUi by lazy { UnifiedArcadeUi(context.assets) }
     private var faithfulStageHudLayout: FaithfulStageHudLayout? = null
     private fun matchHudSmall(g: Game) =
         if (assets.usesFaithfulStageOne(g.level, g.mode)) faithfulHudSmall else hudSmall
@@ -274,14 +274,10 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         c.restore()
     }
 
-    /** Testo con contorno, in coordinate del menu; size in pixel originali. */
-    @Suppress("UNUSED_PARAMETER")
+    /** Labels share the same legible type and palette as the original-menu adaptation. */
     private fun label(c: Canvas, s: String, x: Float, y: Float, size: Float, col: Int = Color.WHITE) {
-        // font originali: size >= 10 -> grande dorato, altrimenti piccolo bianco (y = linea di base)
-        val f = if (size >= 10f) fontBig else fontSmall
-        val fit = min(1f, 170f / maxOf(1f, f.measure(s)))
-        val top = y - f.height * fit * 0.8f
-        f.draw(c, s, mx(x), my(top), ms * fit, centered = true)
+        val color = if (col != Color.WHITE) col else if (size >= 10f) unifiedArcadeUi.gold else Color.rgb(234,226,222)
+        unifiedArcadeUi.caption(c,s,mx(x),my(y-size*.86f),ms*size,ms*170f,color)
     }
 
     /** Testo con font originale in coordinate schermo, centrato e adattato alla larghezza massima. */
@@ -327,8 +323,14 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
 
     private fun originalText(c: Canvas, value: String, x: Float, top: Float,
                              f: OriginalBitmapText = fontPink, size: Float = 1f, maxWidth: Float = 170f) {
-        val k = min(size, maxWidth / maxOf(1f, f.measure(value)))
-        f.draw(c, value, mx(x), my(top), ms * k, centered = true)
+        val shades=unifiedArcadeUi
+        val color=when(f) {
+            fontBig -> shades.gold
+            fontPink -> shades.rose
+            fontCyan -> shades.cyan
+            else -> Color.rgb(232,224,215)
+        }
+        shades.caption(c,value,mx(x),my(top),ms * f.height * size*.91f,ms*maxWidth,color)
     }
 
     private fun hit(l: Float, y: Float, r: Float, bottom: Float, action: () -> Unit) {
@@ -360,14 +362,15 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         val names = listOf("SINGLE PLAYER", "MULTIPLAYER", "OPTIONS", "CREDITS", "HELP", "EXIT")
         val tops = floatArrayOf(123f, 138f, 154f, 166f, 178f, 190f)
         for (i in names.indices) {
-            originalText(c, names[i], 88f, tops[i], if (i == mainSelection) fontBig else fontPink,
-                if (i < 2) 1f else .83f)
+            val end = if (i == names.lastIndex) 205f else tops[i+1]
+            unifiedArcadeUi.item(c,names[i],
+                HudBox(mx(16f),my(tops[i]),mx(160f),my(end-.7f)),i==mainSelection)
             hit(16f, tops[i], 160f, if (i == names.lastIndex) 208f else tops[i+1]) {
                 mainSelection = i; assets.play("menu_select")
                 when (i) {
                     0, 1 -> {
                         multiplayerMenu = i == 1; mode = Mode.BATTLE; optCtf = false; optDomination = false; optLms = false
-                        levelIndex = 0; modeSelection = 1; heroColorFocus = false; go(Screen.SELECT)
+                        levelIndex = 0; modeSelection = if (multiplayerMenu) 1 else 0; heroColorFocus = false; go(Screen.SELECT)
                     }
                     2 -> go(Screen.SETTINGS)
                     3 -> go(Screen.CREDITS)
@@ -735,7 +738,12 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         } else drawHud(c, g)
         if (g.paused) {
             buttons.clear()
-            if (modernArt == null) drawPause(c)
+            if (modernArt == null && faithfulStageHudLayout != null && assets.usesFaithfulStageOne(g.level, g.mode)) {
+                val panel=ArcadeHudLayout.pause(width.toFloat(),gameH.toFloat())
+                unifiedArcadeUi.pause(c,width.toFloat(),gameH.toFloat(),panel)
+                panel.leave.let { b -> addButton(b.left,b.top,b.right,b.bottom,"",0) { leaveMatch() } }
+                panel.resume.let { b -> addButton(b.left,b.top,b.right,b.bottom,"",0) { toggleMatchPause() } }
+            } else if (modernArt == null) drawPause(c)
             else modernArt.pause(c, width.toFloat(), gameH.toFloat()).let { dialog ->
                 dialog.leave.let { b -> addButton(b.left, b.top, b.right, b.bottom, "", 0) { leaveMatch() } }
                 dialog.resume.let { b -> addButton(b.left, b.top, b.right, b.bottom, "", 0) { toggleMatchPause() } }
@@ -757,7 +765,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private fun drawHud(c: Canvas, g: Game) {
         val faithful = faithfulStageHudLayout
         if (faithful != null && assets.usesFaithfulStageOne(g.level, g.mode)) {
-            faithfulStageHud.draw(c, faithful, height.toFloat(), faithfulHudSmall, g)
+            unifiedArcadeUi.arcade(c,g,assets,width.toFloat(),height.toFloat(),gameH.toFloat(),faithful.menu)
             if (!g.roundConcluded) faithful.menu.let { box ->
                 addButton(box.left, box.top, box.right, box.bottom, "", 0) { toggleMatchPause() }
             }
@@ -990,6 +998,14 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         val (x, y, r) = base
         val enabled = g.human.alive
         if (r <= 0f) return
+        if (faithfulStageHudLayout != null && assets.usesFaithfulStageOne(g.level,g.mode)) {
+            val art=if(g.human.remote) assets.stagePlacedBomb(g.level,g.mode,"bomb_cross")
+                else assets.stageNormalBomb(g.level,g.mode)
+            unifiedArcadeUi.stick(c,touchControls.stick,joystick,enabled)
+            unifiedArcadeUi.bomb(c,touchControls.bomb,art,(t*3).toInt(),enabled)
+            drawDetonate(c,g)
+            return
+        }
 
         // Recessed gimbal, one directional indicator and a moving thumb cap.
         fill.color = Color.argb(if (enabled) 105 else 45, 0, 0, 0)
@@ -1025,8 +1041,6 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
 
         // Action controls remain independent of the stick pointer.
         val (bombX, bombY, bombR) = touchControls.bomb
-        if (faithfulStageHudLayout != null && assets.usesFaithfulStageOne(g.level, g.mode))
-            faithfulStageHud.actionSocket(c, touchControls.bomb)
         val s = (bombR * 1.6f).toInt()
         val placing = if (g.human.remote && assets.usesFaithfulStageOne(g.level, g.mode))
             assets.stagePlacedBomb(g.level, g.mode, "bomb_cross") else assets.stageNormalBomb(g.level, g.mode)
@@ -1042,8 +1056,11 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             val left = width * .49f; val right = width * .72f
             val top = (bombY - bombR * 2.15f).coerceAtLeast(gameH + height * .08f)
             val bottom = top + bombR * .85f
-            skin?.detonate(c, HudBox(left, top, right, bottom))
-            addButton(left, top, right, bottom, if (skin == null) "DETONATE" else "", Color.rgb(128, 55, 24)) {
+            val box=HudBox(left,top,right,bottom)
+            val unified=faithfulStageHudLayout != null && assets.usesFaithfulStageOne(g.level,g.mode)
+            if(unified) unifiedArcadeUi.button(c,box,"DETONATE",g.bombs.any { it.owner===g.human && it.remote })
+            else skin?.detonate(c,box)
+            addButton(left, top, right, bottom, if (skin == null && !unified) "DETONATE" else "", Color.rgb(128, 55, 24)) {
                 g.human.wantDetonate = true
             }
         }

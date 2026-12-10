@@ -526,6 +526,11 @@ def check_faithful_pickups():
 
 
 def check_arcade_hud():
+    unified = ASSETS / "hud/unified/controls.png"
+    require(png_size(unified)==(512,512),"Unified controls atlas dimensions")
+    with unified.open("rb") as f:
+        require(f.read(26)[24:26] == bytes([8,6]),"Unified controls must retain RGBA transparency")
+    print("PASS unified four-component touch atlas")
     slate = ASSETS / "hud/faithful01/blue-slate.png"
     require(png_size(slate) == (384,256), "Stage 1 blue HUD has the wrong surface resolution")
     with slate.open("rb") as f:
