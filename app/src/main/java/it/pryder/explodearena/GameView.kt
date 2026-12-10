@@ -74,7 +74,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private var optionFocus = 2
     private var optRegrow = 1    // impostazione originale 0x6B: ricrescita dei blocchi
 
-    private val menuBomb = assets.anim("menu_bomb")
+    private val menuBomb = assets.menuAccent("menu_bomb")
     private val gameplayBomb by lazy { assets.anim("bomb") }
     private val arcadeHudArt by lazy { ArcadeHudArt.load(context.assets) }
     private var arcadeHudLayout: ArcadeHudLayout? = null
@@ -84,7 +84,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private val fontSmall = OriginalBitmapText(context.assets, "menu_0", "bitmap_text/faithful-hd/menu_0.png")
     private val fontPink = OriginalBitmapText(context.assets, "menu_1_pink", "bitmap_text/faithful-hd/menu_1_pink.png")
     private val fontCyan = OriginalBitmapText(context.assets, "menu_1_cyan", "bitmap_text/faithful-hd/menu_1_cyan.png")
-    private val menuSpark = assets.anim("menu_spark")
+    private val menuSpark = assets.menuAccent("menu_spark")
     private val darkArt = Paint().apply {
         isFilterBitmap = false
         val cm = ColorMatrix().apply { setSaturation(0f) }

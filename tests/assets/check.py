@@ -646,6 +646,52 @@ def check_hero_portraits():
     print("PASS four 6× menu hero portraits, exact stock contours and a sub-2 MiB base memory budget")
 
 
+
+def check_menu_accents():
+    density = 6
+    for name, side, frames in (("menu_bomb", 40, 2), ("menu_spark", 32, 8)):
+        original = ASSETS / "anim" / (name + ".png")
+        authored = ASSETS / "menu/vfx-hd" / (name + ".png")
+        require(png_size(authored) == (side*frames*density, side*density),
+                f"{name}: wrong menu frame geometry")
+        stock_rows, new_rows = png_rgba_rows(original), png_rgba_rows(authored)
+        def channel_moments(rows, left, width):
+            energy, peak, mx, my = [0,0,0], [0,0,0], 0, 0
+            for y,row in enumerate(rows):
+                for x in range(width):
+                    p=(x+left)*4
+                    alpha=row[p+3]
+                    rgb=[row[p+i]*alpha for i in range(3)]
+                    weight=sum(rgb)
+                    mx+=x*weight
+                    my+=y*weight
+                    for i in range(3):
+                        energy[i]+=rgb[i]
+                        peak[i]=max(peak[i],rgb[i])
+            total=sum(energy)
+            require(total > 0, "Blank visual phase")
+            return energy, (mx/total,my/total), peak
+        for frame in range(frames):
+            if name == "menu_bomb":
+                for y in range(side):
+                    for x in range(side):
+                        orig=stock_rows[y][4*(frame*side+x)+3]>=128
+                        off=4*((frame*side+x)*density)+3
+                        coverage=sum(sum(new_rows[y*density+j][off:off+4*density:4])
+                                     for j in range(density))
+                        require(orig == (coverage>=128*density*density), "Menu bomb contour changed")
+            else:
+                a, center, peak = channel_moments(stock_rows,frame*side,side)
+                b, high, authored_peak = channel_moments(new_rows,frame*side*density,side*density)
+                require(all(authored_peak[i] <= peak[i]+350 for i in range(3)),
+                        f"Menu spark frame {frame}: hot pixels increase beyond the original peak")
+                require(all(abs(b[i]/(a[i]*density*density)-1)<.015 for i in range(3)),
+                        f"Menu spark frame {frame}: additive palette or brightness drift")
+                require(all(abs((high[i]+.5)/density-.5-center[i])<.25 for i in range(2)),
+                        f"Menu spark frame {frame}: moving hotspot detached")
+    print("PASS menu-only HD prop frames and all eight stock spark color budgets and anchors")
+
+
 def check_sounds():
     sounds = ASSETS / "sounds"
     required = {
@@ -679,3 +725,4 @@ if __name__ == "__main__":
     check_title_art()
     check_engraved_type()
     check_hero_portraits()
+    check_menu_accents()

@@ -64,6 +64,24 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     internal fun menuScreen(i: Int): MenuScreen = menuCache.getOrPut(i) {
         MenuScreen(am, menuTiles, i, if (i==10 || i==3) titleMenuArt else null)
     }
+    // Cosmetic menu sprites only. Keep the original assets with both frames and pulse
+    // timing, and fall back as a family if either HD strip is unavailable.
+    private val faithfulMenuAccents by lazy {
+        val loaded = linkedMapOf<String, Anim>()
+        for (name in listOf("menu_bomb", "menu_spark")) {
+            val m = meta.getJSONObject(name)
+            val geometry = SpriteStrip(m.getInt("w"),m.getInt("h"),m.getInt("frames"))
+            val bmp = hdStrip("menu/vfx-hd/$name.png",geometry,6)
+            if (bmp == null) {
+                loaded.values.forEach { it.bitmap.recycle() }
+                return@lazy emptyMap()
+            }
+            loaded[name] = Anim(bmp,geometry.width,geometry.height,geometry.frames,m.getInt("ax"),m.getInt("ay"))
+        }
+        loaded
+    }
+    internal fun menuAccent(name: String): Anim = faithfulMenuAccents[name] ?: anim(name)
+
     val levelCount = Level.count(am)
 
     fun anim(name: String, metaKey: String = name): Anim = cache.getOrPut(name) {
