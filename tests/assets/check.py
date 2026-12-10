@@ -213,7 +213,7 @@ def check_animation_strips():
     fx = {f"flame_{n}": (16, 16, 14, 8, 8)
           for n in ("center", "h", "v", "right", "left", "up", "down")}
     fx["brick_smoke"] = (32, 32, 20, 16, 16)
-    require({p.name for p in arcade.iterdir()} == ({f"{name}.png" for name in contracts | fx} | {"worker", "actors", "pickups", "deployed", "faithful-flame", "faithful-worker", "faithful-pickups", "faithful-doors", "faithful-effects"}),
+    require({p.name for p in arcade.iterdir()} == ({f"{name}.png" for name in contracts | fx} | {"worker", "actors", "pickups", "deployed", "faithful-flame", "faithful-worker", "faithful-pickups", "faithful-doors", "faithful-effects", "faithful-special"}),
             "Missing or unregistered stage 1 object artwork")
     check_stage01_doors(anim, arcade, meta)
     for name, contract in (contracts | fx).items():
@@ -297,6 +297,7 @@ def check_animation_strips():
     check_faithful_flame(anim, arcade / "faithful-flame")
     check_faithful_worker(anim, arcade / "faithful-worker")
     check_faithful_effects(anim, arcade / "faithful-effects", meta)
+    check_faithful_special_bombs(anim, arcade / "faithful-special", meta)
     print(f"PASS {len(files)} bundled animation strips: dimensions, pivots, and required assets")
 
 
@@ -374,6 +375,33 @@ def check_faithful_flame(anim, folder):
                     f"{name} frame {f} no longer matches stock RGB balance")
     print("PASS 98 faithful flame frames: exact stock logical silhouettes and same-phase RGB palette")
 
+
+
+def check_faithful_special_bombs(anim, folder, meta):
+    cases = {"bomb_cross": 3, "bomb_kick": 2}
+    require({p.name for p in folder.iterdir()} == {n + ".png" for n in cases},
+            "Both deployed bomb strips must exist")
+    for name,count in cases.items():
+        require(tuple(meta[name][k] for k in ("w", "h", "frames", "ax", "ay")) == (16,16,count,8,8),
+                f"{name}: original deployed anchor/frame contract changed")
+        path=folder/f"{name}.png"
+        require(png_size(path)==(128*count,128), f"{name}: invalid 8× dimensions")
+        stock,paint=png_rgba_rows(anim/f"{name}.png"),png_rgba_rows(path)
+        for frame in range(count):
+            a=[0,0,0]; b=[0,0,0]
+            n=0
+            for y in range(16):
+                for x in range(16):
+                    i=(frame*16+x)*4
+                    j=((frame*16+x)*8+4)*4
+                    old,new=stock[y],paint[y*8+4]
+                    live=old[i+3]>=128
+                    require(live==(new[j+3]>=128), f"{name} {frame}: original frame geometry changed")
+                    if live:
+                        for c in range(3): a[c]+=old[i+c]; b[c]+=new[j+c]
+                        n+=1
+            require(n and max(abs(u-v)/n for u,v in zip(a,b)) <= 4, f"{name} {frame}: color identity drifted")
+    print("PASS 5 faithful deployed remote/kick poses, stock positions and phases")
 
 
 def check_faithful_effects(anim, folder, meta):

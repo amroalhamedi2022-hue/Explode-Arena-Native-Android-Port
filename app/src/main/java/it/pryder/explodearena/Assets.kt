@@ -246,7 +246,22 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         }
     }
 
+    // These are deployed sprites, distinct from the two collectible strips
+    // that share the same legacy names. Use the matched pair or stock pair.
+    private val faithfulSpecialBombs by lazy {
+        val remote = authoredStageStrip("bomb_cross", "faithful-special/bomb_cross", density = 8)
+        val kicked = authoredStageStrip("bomb_kick", "faithful-special/bomb_kick", density = 8)
+        if (remote != null && kicked != null) mapOf("bomb_cross" to remote, "bomb_kick" to kicked)
+        else {
+            remote?.bitmap?.recycle()
+            kicked?.bitmap?.recycle()
+            emptyMap()
+        }
+    }
+
     internal fun stagePlacedBomb(level: Level, mode: Mode, name: String): Anim {
+        if (usesFaithfulStageOne(level, mode) && (name == "bomb_cross" || name == "bomb_kick"))
+            return faithfulSpecialBombs[name] ?: anim(name)
         if (!isFirstArcade(level, mode) || (name != "bomb_cross" && name != "bomb_kick")) return anim(name)
         return cache.getOrPut("arcade01:deployed:$name") {
             authoredStageStrip(name, "deployed/$name") ?: anim(name)

@@ -1028,7 +1028,9 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         if (faithfulStageHudLayout != null && assets.usesFaithfulStageOne(g.level, g.mode))
             faithfulStageHud.actionSocket(c, touchControls.bomb)
         val s = (bombR * 1.6f).toInt()
-        assets.stageNormalBomb(g.level, g.mode).drawIn(c, (t * 3).toInt(),
+        val placing = if (g.human.remote && assets.usesFaithfulStageOne(g.level, g.mode))
+            assets.stagePlacedBomb(g.level, g.mode, "bomb_cross") else assets.stageNormalBomb(g.level, g.mode)
+        placing.drawIn(c, (t * 3).toInt(),
             Rect((bombX - s / 2).toInt(), (bombY - s / 2).toInt(),
                 (bombX + s / 2).toInt(), (bombY + s / 2).toInt()), pixel)
         drawDetonate(c, g)

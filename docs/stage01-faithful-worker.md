@@ -22,3 +22,17 @@ than using new cloth swatches or magnifying the original pixels.
 
 `tests/assets/check.py` verifies all 75 silhouettes and palettes and the
 shared arena registrations. No gameplay resources have changed.
+
+## Continuous pose painting revision
+
+`tools/pack_worker_painted_pose.py painted.png 0 8 12` registers a newly
+painted 4×4 full-pose sheet, after correcting three east-facing guide
+views. Painted cap baseline, jacket waist, and boot landmarks set the
+internal material geometry. Interpolating a constrained continuous
+coverage field produces clean, fractional edges, while every original
+logical pixel center retains its original inside/outside flag. Cloth
+shapes, seams, and lighting come from the full authored pose, with
+restrained palette grading and subpixel transitions between materials.
+The original 11-frame knockout effect remains unchanged from the last
+verified full art pack. Gameplay mappings, art pivots and dimensions did
+not change.
