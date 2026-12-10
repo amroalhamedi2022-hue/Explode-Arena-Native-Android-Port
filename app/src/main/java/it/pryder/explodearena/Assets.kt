@@ -366,6 +366,18 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     }
 
     fun character(ch: String, color: Int) = tinted(ch, color)
+
+    internal val stageStatusStickCap by lazy {
+        hdStrip("hud/faithful01/stick-cap.png", SpriteStrip(32, 32, 1), 8)
+    }
+
+    // Frame zero is the same standing pose used by the original status portrait.
+    // Keep non-default palettes and other heroes on their exact original sprites.
+    internal fun stageStatusPortrait(g: Game): Anim {
+        val hero = g.human
+        return faithfulWorkerArt(g.level, g.mode, hero, hero.character)
+            ?: character(hero.character, hero.color)
+    }
     /** Qualunque sprite a indici (bandiere, basi…) colorato con una palette giocatore. */
     fun tintedAnim(name: String, color: Int) = tinted(name, color)
     /** Illustrazione grande del personaggio (menu originale), nel colore scelto. */

@@ -716,7 +716,21 @@ def check_sounds():
     print(f"PASS {len(files)} gameplay samples: mono PCM, duration, data and explosion identity")
 
 
+def check_faithful_touch_cap():
+    path = ASSETS / "hud/faithful01/stick-cap.png"
+    require(png_size(path) == (256, 256), "Touch cap exceeds or misses exact density")
+    rows = png_rgba_rows(path)
+    for x, y in ((0, 0), (255, 0), (0, 255), (255, 255), (128, 1)):
+        require(rows[y][x*4+3] == 0, "Touch cap paints outside existing circular footprint")
+    samples = [rows[y][x*4:x*4+4] for y in range(88, 168, 8) for x in range(88, 168, 8)]
+    require(all(a >= 245 and max(r,g,b) <= 110 for r,g,b,a in samples),
+            "Touch cap center is cut out or the material is too bright")
+    require(len(set(map(bytes,samples))) > 14, "Touch cap has lost its painted material response")
+    print("PASS Stage 1 thumb cap: bounded single RGBA texture, clean alpha and restrained matte response")
+
+
 if __name__ == "__main__":
+    check_faithful_touch_cap()
     check_levels()
     check_animation_strips()
     check_arcade_hud()

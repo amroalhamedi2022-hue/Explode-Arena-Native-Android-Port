@@ -1003,7 +1003,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         if (faithfulStageHudLayout != null && assets.usesFaithfulStageOne(g.level,g.mode)) {
             val art=if(g.human.remote) assets.stagePlacedBomb(g.level,g.mode,"bomb_cross")
                 else assets.stageNormalBomb(g.level,g.mode)
-            referenceUi.stick(c,base,joystick,enabled)
+            referenceUi.stick(c,base,joystick,enabled,assets.stageStatusStickCap)
             referenceUi.bomb(c,touchControls.bomb,art,(t*3).toInt(),enabled)
             drawDetonate(c,g)
             return
