@@ -16,6 +16,7 @@ class Assets(val fixture:Level, private val enemyAssets: Set<String>? = null) {
  fun level(i:Int)=fixture
  fun backdrop(level:Level)=TestBackdrop(level.prerender(tiles))
  fun anim(n:String)=Anim(when(n){"shockwave"->5; "ctf_reappear"->9; "puff"->13; else->32},n)
+ fun stageAnim(level:Level, n:String)=anim(n)
  fun enemyAnim(n:String)=anim(OriginalCharacterMotion.enemyAtlas(n) { enemyAssets?.contains(it) ?: true })
  fun tintedAnim(n:String,c:Int)=Anim()
  fun death(c:Int)=Anim()

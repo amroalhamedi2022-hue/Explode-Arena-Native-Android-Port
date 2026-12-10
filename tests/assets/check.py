@@ -136,6 +136,21 @@ def check_animation_strips():
     hd_bomb = anim / "hd" / "bomb.png"
     require(png_size(hd_bomb) == (bomb["w"] * bomb["frames"] * 8, bomb["h"] * 8)
             and (bomb["ax"], bomb["ay"]) == (8, 8), "HD bomb geometry or pivot mismatch")
+    arcade = anim / "hd" / "arcade01"
+    contracts = {"door_h": (24, 24, 3, 12, 12), "door_v": (24, 24, 3, 12, 12),
+                 "key": (16, 16, 6, 8, 8)}
+    require({p.name for p in arcade.iterdir()} == {f"{name}.png" for name in contracts},
+            "Missing or unregistered stage 1 object artwork")
+    for name, contract in contracts.items():
+        w, h, count, ax, ay = contract
+        m = meta[name]
+        require(tuple(m[k] for k in ("w", "h", "frames", "ax", "ay")) == contract,
+                f"{name}: original geometry/anchor changed")
+        candidate = arcade / f"{name}.png"
+        require(png_size(candidate) == (w*count*8, h*8), f"{name}: incorrect 8× strip layout")
+        with candidate.open("rb") as image:
+            require(image.read(26)[25:26] == bytes([6]), f"{name}: expected RGBA PNG")
+    print("PASS stage 1 object artwork: both three-frame gates and six-frame key, 8× RGBA")
     print(f"PASS {len(files)} bundled animation strips: dimensions, pivots, and required assets")
 
 

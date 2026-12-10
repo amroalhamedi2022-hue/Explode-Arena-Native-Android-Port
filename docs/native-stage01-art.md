@@ -28,3 +28,22 @@ transparent 128 × 128 (8×) sprite, never four independent replacement tiles.
   original tiles for every other signature and map.
 - The file is an optional PNG with bounds checked before decode. Removing it
   presents the original blocks with the exact same code and fixed scenery.
+
+## Gates and collectible keys
+
+Stage 1's paired gate orientations have newly drawn aged-bronze leaves and
+stone posts, with separately authored closed, halfway and open poses. The
+redrawn brass key reuses the original six-frame brightness rhythm (from the
+stock frames' relative luminance), without shifting its silhouette. Sheets
+use clean transparency, cardinal gate orientation, and no background plate.
+The sprites keep the original resource identities and metadata:
+
+- `door_h`, `door_v`: three 24 × 24 logical frames, anchor (12, 12).
+- `key`: six 16 × 16 logical frames, anchor (8, 8).
+- Both the level identity and the SHA binding must match before these 8×
+  sheets can be selected. The cache is separate from stock/shared animations.
+  Removing an authored PNG falls back to that exact original sprite.
+
+This is a render substitution only. Directions, pickup eligibility, opening
+time and blocking behavior still come from the original port's Game rules.
+The other stages are unmodified.

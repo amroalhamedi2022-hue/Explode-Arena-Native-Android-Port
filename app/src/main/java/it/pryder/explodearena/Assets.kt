@@ -64,22 +64,38 @@ class Assets(context: Context) {
     val levelCount = Level.count(am)
 
     fun anim(name: String, metaKey: String = name): Anim = cache.getOrPut(name) {
-        val m = meta.getJSONObject(metaKey)
-        val strip = SpriteStrip(m.getInt("w"), m.getInt("h"), m.getInt("frames"))
-        val override = if (name == "bomb" && metaKey == name) hdBomb(strip) else null
-        val bmp = override ?: am.open("anim/$name.png").use { BitmapFactory.decodeStream(it) }
-        Anim(bmp, strip.width, strip.height, strip.frames, m.getInt("ax"), m.getInt("ay"))
+        val hd = if (name == "bomb" && metaKey == name) "anim/hd/bomb.png" else null
+        loadAnim(name, metaKey, hd)
     }
 
-    // Only the audited normal-bomb override is enabled. Bound dimensions before decode.
-    private fun hdBomb(strip: SpriteStrip): Bitmap? = try {
+    /** Keep the stage-specific treatment out of the shared animation cache. */
+    internal fun stageAnim(level: Level, name: String): Anim {
+        if (level.index != 0 || level.sourceSha256 != ArenaBrickArt.STAGE_SHA ||
+            name !in stageOneSprites) return anim(name)
+        return cache.getOrPut("arcade01:$name") {
+            loadAnim(name, name, "anim/hd/arcade01/$name.png")
+        }
+    }
+
+    private val stageOneSprites = setOf("door_h", "door_v", "key")
+
+    private fun loadAnim(name: String, metaKey: String, hdPath: String?): Anim {
+        val m = meta.getJSONObject(metaKey)
+        val strip = SpriteStrip(m.getInt("w"), m.getInt("h"), m.getInt("frames"))
+        val replacement = hdPath?.let { hdStrip(it, strip) }
+        val bmp = replacement ?: am.open("anim/$name.png").use { BitmapFactory.decodeStream(it) }
+        return Anim(bmp, strip.width, strip.height, strip.frames, m.getInt("ax"), m.getInt("ay"))
+    }
+
+    // Check dimensions and format before decoding and keep the original strip as a fallback.
+    private fun hdStrip(path: String, strip: SpriteStrip): Bitmap? = try {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true; inScaled = false }
-        am.open("anim/hd/bomb.png").use { BitmapFactory.decodeStream(it, null, bounds) }
-        if (strip.density(bounds.outWidth, bounds.outHeight) != 8) null
-        else am.open("anim/hd/bomb.png").use {
+        am.open(path).use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outMimeType != "image/png" || strip.density(bounds.outWidth, bounds.outHeight) != 8) null
+        else am.open(path).use {
             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false })
         }?.let { bmp ->
-            if (strip.density(bmp.width, bmp.height) == 8) bmp
+            if (bmp.hasAlpha() && strip.density(bmp.width, bmp.height) == 8) bmp
             else { bmp.recycle(); null }
         }
     } catch (_: java.io.IOException) { null }
