@@ -66,3 +66,21 @@ total less than 3 MiB at RGBA8. The original animated flash/shockwave,
 bomb timing, cell coverage, brick destruction, scoring, and other stages
 are not modified. The same level hash and missing-asset fallback protect
 the original effect behavior.
+
+## Arcade control deck and live status
+
+The first stage now pairs its sand/bronze scene with an authored bronze
+joystick socket, separate textured thumb cap, and a distinct action plate.
+The three transparent 256 × 256 cutouts add 768 KiB of decoded RGBA. The
+actual cap still follows the owning finger, preserves deadzone and throw,
+and lights the selected cardinal direction. Bomb and remote action input
+remain independent of the joystick pointer.
+
+The text uses native type rather than scaling the stock bitmap font. Lives,
+keys, score, LIFE letters, bomb capacity, range, and speed are still live
+game values. Pause and resume use their displayed hit boxes and the same
+pause/leave logic. No changes to the camera, sound, rules or movement.
+The stage checksum selects the skin. Other maps, incomplete art packs,
+and heights where the layout cannot fit fall back to the stock deck.
+HUD geometry tests cover ten screen sizes, including compact screens,
+tablets and short landscape surfaces, with and without remote controls.

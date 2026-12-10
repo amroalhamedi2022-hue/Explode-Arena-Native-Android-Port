@@ -158,6 +158,17 @@ def check_animation_strips():
     print(f"PASS {len(files)} bundled animation strips: dimensions, pivots, and required assets")
 
 
+def check_arcade_hud():
+    hud = ASSETS / "hud/arcade01"
+    require({p.name for p in hud.iterdir()} == {"socket.png", "cap.png", "action.png"},
+            "Arcade control pack must contain all three cutouts")
+    for path in hud.glob("*.png"):
+        require(png_size(path) == (256, 256), f"{path.name}: invalid control texture size")
+        with path.open("rb") as image:
+            require(image.read(26)[25:26] == bytes([6]), f"{path.name}: expected RGBA PNG")
+    print("PASS stage 1 control reskin: 3 compact transparent cutouts")
+
+
 def check_sounds():
     sounds = ASSETS / "sounds"
     required = {
@@ -185,4 +196,5 @@ def check_sounds():
 if __name__ == "__main__":
     check_levels()
     check_animation_strips()
+    check_arcade_hud()
     check_sounds()

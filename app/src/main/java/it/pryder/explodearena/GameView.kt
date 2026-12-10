@@ -73,6 +73,9 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
 
     private val menuBomb = assets.anim("menu_bomb")
     private val gameplayBomb by lazy { assets.anim("bomb") }
+    private val arcadeHudArt by lazy { ArcadeHudArt.load(context.assets) }
+    private var arcadeHudLayout: ArcadeHudLayout? = null
+    private var arcadeRemoteHudLayout: ArcadeHudLayout? = null
     // font originali: grande dorato e piccolo bianco
     private val fontBig = OriginalBitmapText(context.assets, "menu_1")
     private val fontSmall = OriginalBitmapText(context.assets, "menu_0")
@@ -150,6 +153,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             cancelGameplayTouch()
             buttons.clear() // Previous hit boxes are in the old surface coordinates.
             touchControls = TouchControls.forSurface(w.toFloat(), hgt.toFloat(), gameH.toFloat())
+            arcadeHudLayout = ArcadeHudLayout.create(w.toFloat(), hgt.toFloat(), gameH.toFloat(), remote = false)
+            arcadeRemoteHudLayout = ArcadeHudLayout.create(w.toFloat(), hgt.toFloat(), gameH.toFloat(), remote = true)
         }
     }
 
@@ -703,14 +708,33 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         g.draw(c, pixel)
         c.restore()
 
-        drawHud(c, g)
+        val modernLayout = if (g.mode == Mode.ADVENTURE && g.level.index == 0 &&
+            g.level.sourceSha256 == ArenaBrickArt.STAGE_SHA)
+            (if (g.human.remote) arcadeRemoteHudLayout else arcadeHudLayout) else null
+        val modernArt = if (modernLayout != null) arcadeHudArt else null
+        if (modernArt != null && modernLayout != null) {
+            modernArt.header(c, width.toFloat(), height.toFloat(), modernLayout, g)
+            if (!g.roundConcluded) modernLayout.menu.let { box ->
+                addButton(box.left, box.top, box.right, box.bottom, "", 0) { toggleMatchPause() }
+            }
+        } else drawHud(c, g)
         if (g.paused) {
             buttons.clear()
-            drawPause(c)
+            if (modernArt == null) drawPause(c)
+            else modernArt.pause(c, width.toFloat(), gameH.toFloat()).let { dialog ->
+                dialog.leave.let { b -> addButton(b.left, b.top, b.right, b.bottom, "", 0) { leaveMatch() } }
+                dialog.resume.let { b -> addButton(b.left, b.top, b.right, b.bottom, "", 0) { toggleMatchPause() } }
+            }
             drawButtons(c)
             return
         }
-        if (g.acceptsCommands && (g.human.alive || g.mode == Mode.ADVENTURE)) drawControls(c, g)
+        if (g.acceptsCommands && (g.human.alive || g.mode == Mode.ADVENTURE)) {
+            if (modernArt == null) drawControls(c, g)
+            else {
+                modernArt.controls(c, touchControls, joystick, g.human.alive, gameplayBomb, t)
+                drawDetonate(g)
+            }
+        }
         if (g.finished) drawResult(c, g)
         drawButtons(c)
     }
@@ -981,7 +1005,12 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         gameplayBomb.drawIn(c, (t * 3).toInt(),
             Rect((bombX - s / 2).toInt(), (bombY - s / 2).toInt(),
                 (bombX + s / 2).toInt(), (bombY + s / 2).toInt()), pixel)
-        if (enabled && g.human.remote) {
+        drawDetonate(g)
+    }
+
+    private fun drawDetonate(g: Game) {
+        if (g.human.alive && g.human.remote) {
+            val (_, bombY, bombR) = touchControls.bomb
             val left = width * .49f; val right = width * .72f
             val top = (bombY - bombR * 2.15f).coerceAtLeast(gameH + height * .08f)
             val bottom = top + bombR * .85f
