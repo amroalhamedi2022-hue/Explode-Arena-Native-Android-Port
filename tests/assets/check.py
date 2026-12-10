@@ -589,6 +589,40 @@ def check_title_art():
     print("PASS 3 HD menu layers, stock registration, compact memory and alpha silhouettes")
 
 
+
+def check_engraved_type():
+    folder = ASSETS / "bitmap_text"
+    total, count = 0, 0
+    for name in ("menu_0", "menu_1", "menu_1_pink", "menu_1_cyan", "game_0", "game_1"):
+        art = folder / "faithful-hd" / f"{name}.png"
+        w, h = png_size(art)
+        total += w*h*4
+        rows = png_rgba_rows(art)
+        stock = png_rgba_rows(folder / f"{name}.png")
+        meta = json.loads((folder / f"{name}.json").read_text())["glyphs"]
+        index = json.loads(art.with_suffix(".json").read_text())
+        require(index["density"] == 4 and len(index["source"]) == len(meta),
+                f"{name}: incomplete 4× font positions")
+        occupied = set()
+        for i, g in enumerate(meta):
+            px, py = index["source"][i]
+            ox, oy, gw, gh = (g[k] for k in ("x", "y", "width", "height"))
+            require(0 <= px <= w-4*gw and 0 <= py <= h-4*gh,
+                    f"{name} glyph {i}: clip outside atlas")
+            count += 1
+            for y in range(gh):
+                for x in range(gw):
+                    original = stock[oy+y][4*(ox+x)+3] >= 128
+                    ys, xs = py+4*y,px+4*x
+                    require((xs,ys) not in occupied, f"{name} glyph {i}: overlap")
+                    occupied.add((xs,ys))
+                    alpha = sum(sum(rows[ys+dy][4*xs+3:4*(xs+4):4]) for dy in range(4))
+                    require(original == (alpha >= 2048), f"{name} glyph {i}: original contour shifted")
+        require(any(0 < a < 255 for r in rows for a in r[3::4]), f"{name}: no subpixel edge coverage")
+    require(total <= 7*1024*1024, "Decoded typography budget exceeded")
+    print(f"PASS {count} packed 4× glyph slots preserve stock logical silhouettes, with antialiased edges")
+
+
 def check_sounds():
     sounds = ASSETS / "sounds"
     required = {
@@ -620,3 +654,4 @@ if __name__ == "__main__":
     check_faithful_pickups()
     check_sounds()
     check_title_art()
+    check_engraved_type()

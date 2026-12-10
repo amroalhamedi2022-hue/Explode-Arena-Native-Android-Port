@@ -80,10 +80,10 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private var arcadeHudLayout: ArcadeHudLayout? = null
     private var arcadeRemoteHudLayout: ArcadeHudLayout? = null
     // font originali: grande dorato e piccolo bianco
-    private val fontBig = OriginalBitmapText(context.assets, "menu_1")
-    private val fontSmall = OriginalBitmapText(context.assets, "menu_0")
-    private val fontPink = OriginalBitmapText(context.assets, "menu_1_pink")
-    private val fontCyan = OriginalBitmapText(context.assets, "menu_1_cyan")
+    private val fontBig = OriginalBitmapText(context.assets, "menu_1", "bitmap_text/faithful-hd/menu_1.png")
+    private val fontSmall = OriginalBitmapText(context.assets, "menu_0", "bitmap_text/faithful-hd/menu_0.png")
+    private val fontPink = OriginalBitmapText(context.assets, "menu_1_pink", "bitmap_text/faithful-hd/menu_1_pink.png")
+    private val fontCyan = OriginalBitmapText(context.assets, "menu_1_cyan", "bitmap_text/faithful-hd/menu_1_cyan.png")
     private val menuSpark = assets.anim("menu_spark")
     private val darkArt = Paint().apply {
         isFilterBitmap = false
@@ -98,12 +98,17 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private val hudBig = OriginalBitmapText(context.assets, "game_1")
     private val hudSmall = OriginalBitmapText(context.assets, "game_0")
     private val faithfulHudSmall by lazy {
-        OriginalBitmapText(context.assets, "game_0", "hud/faithful01/game_0.png")
+        OriginalBitmapText(context.assets, "game_0", "bitmap_text/faithful-hd/game_0.png")
     }
-    private val referenceUi by lazy { ArcadeReferenceUi(hudSmall,hudBig) }
+    private val faithfulHudBig by lazy {
+        OriginalBitmapText(context.assets, "game_1", "bitmap_text/faithful-hd/game_1.png")
+    }
+    private val referenceUi by lazy { ArcadeReferenceUi(faithfulHudSmall,faithfulHudBig) }
     private var faithfulStageHudLayout: FaithfulStageHudLayout? = null
     private fun matchHudSmall(g: Game) =
         if (assets.usesFaithfulStageOne(g.level, g.mode)) faithfulHudSmall else hudSmall
+    private fun matchHudBig(g: Game) =
+        if (assets.usesFaithfulStageOne(g.level, g.mode)) faithfulHudBig else hudBig
     private val trophy = assets.anim("trophy")
     private val hudCup = assets.anim("hud_cup")
     private val hudTimerPanel = assets.anim("hud_timer")
@@ -738,7 +743,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         } else drawHud(c, g)
         if (g.paused) {
             buttons.clear()
-            if (modernArt == null) drawPause(c)
+            if (modernArt == null) drawPause(c, matchHudBig(g))
             else modernArt.pause(c, width.toFloat(), gameH.toFloat()).let { dialog ->
                 dialog.leave.let { b -> addButton(b.left, b.top, b.right, b.bottom, "", 0) { leaveMatch() } }
                 dialog.resume.let { b -> addButton(b.left, b.top, b.right, b.bottom, "", 0) { toggleMatchPause() } }
@@ -968,7 +973,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
      * Il riquadro virtuale 176x208 viene centrato nell'area di gioco Android.
      * Adattamento touch: YES/NO confermano direttamente come i tocchi originali.
      */
-    private fun drawPause(c: Canvas) {
+    private fun drawPause(c: Canvas, font: OriginalBitmapText) {
         val k = min(width / 176f, gameH / 208f)
         if (k <= 0f) return
         val ox = (width - 176f * k) * .5f
@@ -976,7 +981,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         fun px(x: Float) = ox + x * k
         fun py(y: Float) = oy + y * k
         fun caption(value: String, x: Float, y: Float, alpha: Int = 255) {
-            hudBig.draw(c, value, px(x), py(y - hudBig.height / 2f), k,
+            font.draw(c, value, px(x), py(y - font.height / 2f), k,
                 centered = true, alpha = alpha)
         }
         caption("EXIT GAME?", 88f, 70f)
@@ -1073,7 +1078,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             trophy.drawIn(c, ((t * 6).toInt()) % 4, Rect((w / 2 - s / 2).toInt(), (gameH * 0.12f).toInt(), (w / 2 + s / 2).toInt(), (gameH * 0.12f + s).toInt()), pixel)
         }
         val resultTitle = if (campaignJustCompleted) "ARCADE COMPLETE" else g.resultText
-        screenText(c, hudBig, resultTitle, w / 2, gameH * 0.44f, scale * 0.7f, w * 0.92f)
+        screenText(c, matchHudBig(g), resultTitle, w / 2, gameH * 0.44f, scale * 0.7f, w * 0.92f)
         val seriesMode = g.mode == Mode.BATTLE
         val champion = if (seriesMode) series.champion(g.options.winsNeeded) else null
         if (seriesMode) {

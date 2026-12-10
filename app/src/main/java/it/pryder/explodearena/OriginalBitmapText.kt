@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import org.json.JSONObject
+import org.json.JSONException
 
 /**
  * Font bitmap originali estratti da menu.nps / explode.nps (ASCII 32..126).
@@ -15,34 +16,65 @@ import org.json.JSONObject
  */
 class OriginalBitmapText(assets: AssetManager, name: String, faithfulAtlas: String? = null) {
     private data class Glyph(val src: Rect, val width: Int, val height: Int, val advance: Int)
-    private val stock: Bitmap = assets.open("bitmap_text/$name.png").use {
-        BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false })
-            ?: error("Impossibile leggere bitmap_text/$name.png")
-    }
-    private val highDensity: Bitmap? = faithfulAtlas?.let { path ->
-        try {
-            val size = BitmapFactory.Options().apply { inJustDecodeBounds = true; inScaled = false }
-            assets.open(path).use { BitmapFactory.decodeStream(it, null, size) }
-            if (size.outWidth != stock.width * 4 || size.outHeight != stock.height * 4 ||
-                size.outMimeType != "image/png") null
-            else assets.open(path).use {
-                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false })
-            }?.let { if (it.hasAlpha()) it else { it.recycle(); null } }
-        } catch (_: java.io.IOException) { null }
-    }
-    private val atlas = highDensity ?: stock
-    private val density = if (highDensity == null) 1 else 4
+    private data class Atlas(val bitmap: Bitmap, val density: Int, val placement: List<Pair<Int,Int>>?)
     private val metadata = JSONObject(assets.open("bitmap_text/$name.json").bufferedReader().use { it.readText() })
     val height: Int = metadata.getInt("height")
     private val spacing = metadata.optInt("spacing", 0)
-    private val glyphs = metadata.getJSONArray("glyphs").let { array ->
-        Array(array.length()) { i ->
-            val g = array.getJSONObject(i)
-            val x = g.getInt("x"); val y = g.getInt("y")
-            val w = g.getInt("width"); val h = g.getInt("height")
-            Glyph(Rect(x * density, y * density, (x+w) * density, (y+h) * density),
-                w, h, g.getInt("advance"))
+    private val entries = metadata.getJSONArray("glyphs")
+
+    private fun bounds(assets: AssetManager, path: String): BitmapFactory.Options =
+        BitmapFactory.Options().apply {
+            inJustDecodeBounds = true
+            inScaled = false
+            assets.open(path).use { BitmapFactory.decodeStream(it,null,this) }
         }
+
+    private fun read(assets: AssetManager, path: String): Bitmap? =
+        assets.open(path).use {
+            BitmapFactory.decodeStream(it,null,BitmapFactory.Options().apply { inScaled=false })
+        }
+
+    private fun authored(assets: AssetManager, path: String, legacyStock: String): Atlas? {
+        try {
+            val b=bounds(assets,path)
+            if (b.outMimeType!="image/png" || b.outWidth !in 1..4096 || b.outHeight !in 1..4096 ||
+                b.outWidth.toLong()*b.outHeight>1_500_000) return null
+            val positions = if (path.startsWith("bitmap_text/faithful-hd/")) {
+                val index=JSONObject(assets.open(path.removeSuffix(".png")+".json").bufferedReader().use{it.readText()})
+                if(index.getInt("density")!=4) return null
+                val source=index.getJSONArray("source")
+                if(source.length()!=entries.length()) return null
+                List(source.length()) { i ->
+                    val origin=source.getJSONArray(i)
+                    val x=origin.getInt(0);val y=origin.getInt(1)
+                    val g=entries.getJSONObject(i)
+                    if(x !in 0..b.outWidth || y !in 0..b.outHeight ||
+                        g.getInt("width")*4>b.outWidth-x || g.getInt("height")*4>b.outHeight-y) return null
+                    x to y
+                }
+            } else {
+                val original=bounds(assets,legacyStock)
+                if(b.outWidth!=original.outWidth*4 || b.outHeight!=original.outHeight*4) return null
+                null
+            }
+            val image=read(assets,path) ?: return null
+            return if(image.hasAlpha()) Atlas(image,4,positions) else {image.recycle();null}
+        } catch (_: java.io.IOException) { return null }
+          catch (_: JSONException) { return null }
+    }
+
+    private val stockPath="bitmap_text/$name.png"
+    private val art=faithfulAtlas?.let { authored(assets,it,stockPath) }
+        ?: Atlas(requireNotNull(read(assets,stockPath)) { "Cannot read $stockPath" },1,null)
+    private val atlas=art.bitmap
+    private val density=art.density
+    private val glyphs=Array(entries.length()) { i ->
+        val g=entries.getJSONObject(i)
+        val location=art.placement?.get(i)
+        val x=location?.first ?: g.getInt("x")*density
+        val y=location?.second ?: g.getInt("y")*density
+        val w=g.getInt("width");val h=g.getInt("height")
+        Glyph(Rect(x,y,x+w*density,y+h*density),w,h,g.getInt("advance"))
     }
     private val paint = Paint().apply { isFilterBitmap = density > 1; isAntiAlias = false; isDither = false }
     private val dest = RectF()
