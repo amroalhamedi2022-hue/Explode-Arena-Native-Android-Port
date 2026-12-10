@@ -803,7 +803,7 @@ def check_stage01_girl():
     meta = json.loads((anim / "meta.json").read_text())
     pal = [tuple(bytes.fromhex(c[1:])) for c in json.loads((anim / "player_palettes.json").read_text())["players"][0]]
     folder = anim / "hd/arcade01/faithful-girl"
-    clips = {"girl": 32, **{f"original_{i}": 8 for i in range(6,10)}}
+    clips = {"girl": 32, **{f"original_{i}": 8 for i in range(6,10)}, "original_10": 16}
     require({p.stem for p in folder.iterdir()} == set(clips), "Wrong girl resources")
     for name, frames in clips.items():
         m = meta[name]
@@ -828,7 +828,7 @@ def check_stage01_girl():
                         observed[j].append(px[j])
             for d,o in zip(desired,observed):
                 require(abs(sum(d)-sum(o))/len(d)<=4.5, f"{name} {f}: material palette drift")
-    print("PASS 64 girl idle and directional walk frames: exact silhouette, palette budget and original pivots")
+    print("PASS 80 girl idle, directional walk and KO frames: exact silhouettes, palette budget and original pivots")
 
 
 if __name__ == "__main__":

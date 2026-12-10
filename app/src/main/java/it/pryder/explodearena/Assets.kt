@@ -352,11 +352,11 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     private val faithfulWorker by lazy { loadFaithfulActor("faithful-worker", "worker", "original_1") }
     private val faithfulSkater by lazy { loadFaithfulActor("faithful-skater", "skater", "original_18") }
 
-    // The girl has four distinct directional strips; never mix HD and
-    // stock living frames if an individual strip fails validation.
+    // The girl has four distinct directional strips and a unique KO atlas.
+    // Fall back as one family if an individual strip fails validation.
     private val faithfulGirl by lazy {
         val pack = linkedMapOf<String, Anim>()
-        for (id in listOf("girl", "original_6", "original_7", "original_8", "original_9")) {
+        for (id in listOf("girl", "original_6", "original_7", "original_8", "original_9", "original_10")) {
             val art = authoredStageStrip(id, "faithful-girl/$id", density = 8)
             if (art == null) {
                 pack.values.forEach { it.bitmap.recycle() }
