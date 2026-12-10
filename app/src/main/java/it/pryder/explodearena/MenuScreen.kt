@@ -16,12 +16,15 @@ import org.json.JSONObject
  * Ogni strato è pre-disegnato in una bitmap; gli strati dopo lo sfondo
  * entrano scorrendo, come nelle animazioni del gioco originale.
  */
-class MenuScreen(assets: AssetManager, tiles: TileSet, private val index: Int) {
+internal class MenuScreen(assets: AssetManager, tiles: TileSet, private val index: Int, artwork: TitleMenuArt? = null) {
     private class Part(val bmp: Bitmap, val x: Int, val y: Int)
     private val parts = mutableListOf<Part>()
 
+    private val hdParts: Map<Int, Bitmap>
+
     init {
         val json = JSONObject(assets.open("menu/menu%03d.json".format(index)).bufferedReader().use { it.readText() })
+        hdParts = artwork?.forScreen(index,json) ?: emptyMap()
         val ja = json.getJSONArray("layers")
         val paint = Paint().apply { isFilterBitmap = false }
         for (i in 0 until ja.length()) {
@@ -72,42 +75,56 @@ class MenuScreen(assets: AssetManager, tiles: TileSet, private val index: Int) {
         }
         Bitmap.createBitmap(px, bmp.width, bmp.height, Bitmap.Config.ARGB_8888).apply { density = Bitmap.DENSITY_NONE }
     }
-    private fun part(n: Int, x: Int = parts[n].x, y: Int = parts[n].y,
+    private val hdPaint = Paint(normal).apply { isFilterBitmap = true }
+    private val hdDestination = Rect()
+    private fun part(target: Canvas, n: Int, x: Int = parts[n].x, y: Int = parts[n].y,
                      add: Boolean = false, bar: Boolean = false, alpha: Int = 255) {
-        val paint = if (add) additive else normal
+        val hd = if (hdParts.isNotEmpty() && !add && !bar) hdParts[n] else null
+        val paint = if (add) additive else if (hd != null) hdPaint else normal
         paint.alpha = alpha
-        originalCanvas.drawBitmap(if (bar) translucentBar(n) else parts[n].bmp, x.toFloat(), y.toFloat(), paint)
+        if (hd != null) {
+            val p = parts[n].bmp
+            hdDestination.set(x,y,x+p.width,y+p.height)
+            target.drawBitmap(hd,null,hdDestination,paint)
+        } else {
+            // Filter only lighting when composing a high-density screen; exact base layout stays stock.
+            paint.isFilterBitmap = add && hdParts.isNotEmpty()
+            target.drawBitmap(if (bar) translucentBar(n) else parts[n].bmp, x.toFloat(), y.toFloat(), paint)
+            paint.isFilterBitmap = false
+        }
         paint.alpha = 255
     }
     private val sparkRect = Rect()
-    private fun movingLight(light: Int, bomb: Int, seconds: Float, spark: Anim, x: Int = parts[bomb].x,
+    private fun movingLight(target: Canvas, light: Int, bomb: Int, seconds: Float, spark: Anim, x: Int = parts[bomb].x,
                             y: Int = parts[bomb].y, cropped: Boolean = false) {
         val p = MenuMotion.largeFuse(seconds, x, y, cropped)
         // Bright centre measured on the original additive tile layer (160x192).
-        part(light, p.x - 78, p.y - 90, add = true, alpha = p.alpha)
+        part(target, light, p.x - 78, p.y - 90, add = true, alpha = p.alpha)
         // Eight-frame original spark, drawn in native pixels at half size.
         sparkRect.set(p.x - 8, p.y - 8, p.x + 8, p.y + 8)
         additive.alpha = p.alpha
-        spark.drawIn(originalCanvas, MenuMotion.frame(seconds, spark.frames), sparkRect, additive)
+        spark.drawIn(target, MenuMotion.frame(seconds, spark.frames), sparkRect, additive)
         additive.alpha = 255
     }
     fun drawOriginalLayout(c: Canvas, seconds: Float, paint: Paint, spark: Anim) {
-        originalCanvas.drawColor(Color.BLACK)
-        part(0)
+        // Draw HD parts directly onto the existing clipped game Canvas. No full-screen HD
+        // intermediate is allocated or recomposited before the real handset scaling.
+        val authored = hdParts.isNotEmpty()
+        val target = if (authored) c else originalCanvas
+        if (!authored) target.drawColor(Color.BLACK)
+        part(target,0)
         when (index) {
-            10 -> { part(4, add = true); part(3); movingLight(2, 3, seconds, spark); part(1) }
-            3 -> { part(1, bar = true); part(3); movingLight(2, 3, seconds, spark) }
-            4 -> { part(1, 112, 65); part(2, bar = true); part(4, -43, 39); movingLight(3, 4, seconds, spark, -43, 39, true) }
+            10 -> { part(target,4, add = true); part(target,3); movingLight(target,2,3,seconds,spark); part(target,1) }
+            3 -> { part(target,1, bar = true); part(target,3); movingLight(target,2,3,seconds,spark) }
+            4 -> { part(target,1,112,65); part(target,2,bar=true); part(target,4,-43,39); movingLight(target,3,4,seconds,spark,-43,39,true) }
             5, 12 -> {
-                // Native settings artwork: character, translucent header, large bomb,
-                // and the two original light layers. Avoid the lobby's handset slots.
-                part(1); part(2, bar = true); part(5)
-                part(4, add = true)
-                movingLight(3, 5, seconds, spark, cropped = true)
+                part(target,1); part(target,2,bar=true); part(target,5)
+                part(target,4,add=true)
+                movingLight(target,3,5,seconds,spark,cropped=true)
             }
-            else -> for (i in 1 until parts.size) part(i)
+            else -> for (i in 1 until parts.size) part(target,i)
         }
-        c.drawBitmap(originalLayout, 0f, 0f, paint)
+        if (!authored) c.drawBitmap(originalLayout,0f,0f,paint)
     }
 
     companion object {

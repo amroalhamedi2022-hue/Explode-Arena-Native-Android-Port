@@ -60,7 +60,10 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     val tiles = TileSet(am, "tiles_arena.png")
     val menuTiles = TileSet(am, "tiles_menu.png")
     private val menuCache = HashMap<Int, MenuScreen>()
-    fun menuScreen(i: Int): MenuScreen = menuCache.getOrPut(i) { MenuScreen(am, menuTiles, i) }
+    private val titleMenuArt by lazy { TitleMenuArt.load(am) }
+    internal fun menuScreen(i: Int): MenuScreen = menuCache.getOrPut(i) {
+        MenuScreen(am, menuTiles, i, if (i==10 || i==3) titleMenuArt else null)
+    }
     val levelCount = Level.count(am)
 
     fun anim(name: String, metaKey: String = name): Anim = cache.getOrPut(name) {

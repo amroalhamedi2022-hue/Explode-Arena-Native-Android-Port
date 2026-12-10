@@ -540,6 +540,55 @@ def check_arcade_hud():
     print("PASS stage 1 control reskin: 3 compact transparent cutouts")
 
 
+
+def check_title_art():
+    definitions = {id: json.loads((ASSETS / "menu" / f"menu{id:03}.json").read_text())["layers"]
+                   for id in (3, 10)}
+    contracts = {(10, 0): 0x3805387e, (10, 1): 0xa24e3c9e, (10, 3): 0x250539f7,
+                 (3, 0): 0x3805387e, (3, 3): 0x2be717f3}
+    for (screen, layer), digest in contracts.items():
+        d = definitions[screen][layer]
+        seq = [d[k] for k in ("x", "y", "w", "h")] + d["tiles"]
+        require(zlib.crc32(struct.pack(f">{len(seq)}i", *seq)) == digest,
+                f"Menu {screen} layer {layer}: artwork no longer matches the stock definition")
+    require(definitions[3][3]["tiles"] == definitions[10][3]["tiles"],
+            "Hero and title no longer share the same large prop")
+    atlas_path = ASSETS / "tiles_menu.png"
+    atlas_w, _ = png_size(atlas_path)
+    cols = atlas_w // 8
+    atlas = png_rgba_rows(atlas_path)
+    decoded = 0
+    for i, name in ((0, "sky"), (1, "logo"), (3, "bomb")):
+        layer = definitions[10][i]
+        w, h = (layer[k] * 8 for k in ("w", "h"))
+        image = ASSETS / "menu" / "faithful-hd" / (name + ".png")
+        require(png_size(image) == (w*4, h*4), f"{name}: invalid 4× layer")
+        decoded += w*h*4*4*4
+        with image.open("rb") as f:
+            require(f.read(26)[24:26] == bytes([8, 2 if name == "sky" else 6]),
+                    f"{name}: wrong opacity contract")
+        if name == "sky":
+            continue
+        art = png_rgba_rows(image)
+        intersection, union = 0, 0
+        for y in range(h):
+            for x in range(w):
+                v = layer["tiles"][(y//8)*layer["w"]+x//8]
+                old = False
+                if v >= 0:
+                    j = v & 0xfff
+                    fx = 7-x%8 if v&0x4000 else x%8
+                    fy = 7-y%8 if v&0x2000 else y%8
+                    old = atlas[(j//cols)*8+fy][4*((j%cols)*8+fx)+3] >= 100
+                new = sum(art[y*4+sy][4*(x*4+sx)+3]
+                          for sy in range(4) for sx in range(4)) >= 1600
+                intersection += old and new
+                union += old or new
+        require(union > 0 and intersection / union >= .92, f"{name}: silhouette drift")
+    require(decoded <= 6*1024*1024, "Title artwork exceeds decoded memory budget")
+    print("PASS 3 HD menu layers, stock registration, compact memory and alpha silhouettes")
+
+
 def check_sounds():
     sounds = ASSETS / "sounds"
     required = {
@@ -570,3 +619,4 @@ if __name__ == "__main__":
     check_arcade_hud()
     check_faithful_pickups()
     check_sounds()
+    check_title_art()
