@@ -354,18 +354,24 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
 
     // The girl has four distinct directional strips and a unique KO atlas.
     // Fall back as one family if an individual strip fails validation.
-    private val faithfulGirl by lazy {
+    private fun loadFaithfulDirectionalHero(folder: String, ids: List<String>): Map<String, Anim> {
         val pack = linkedMapOf<String, Anim>()
-        for (id in listOf("girl", "original_6", "original_7", "original_8", "original_9", "original_10")) {
-            val art = authoredStageStrip(id, "faithful-girl/$id", density = 8)
+        for (id in ids) {
+            val art = authoredStageStrip(id, "$folder/$id", density = 8)
             if (art == null) {
                 pack.values.forEach { it.bitmap.recycle() }
-                pack.clear()
-                break
+                return emptyMap()
             }
             pack[id] = art
         }
-        pack
+        return pack
+    }
+
+    private val faithfulGirl by lazy {
+        loadFaithfulDirectionalHero("faithful-girl", listOf("girl", "original_6", "original_7", "original_8", "original_9", "original_10"))
+    }
+    private val faithfulFatman by lazy {
+        loadFaithfulDirectionalHero("faithful-fatman", listOf("fatman", "original_12", "original_13", "original_14", "original_15", "original_16"))
     }
 
     private var paintedCostumeHero: String? = null
@@ -402,6 +408,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
             "worker" -> faithfulWorker
             "skater" -> faithfulSkater
             "girl" -> faithfulGirl
+            "fatman" -> faithfulFatman
             else -> return null
         }
         if (fighter.color == 0) return base[asset]

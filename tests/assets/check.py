@@ -213,7 +213,7 @@ def check_animation_strips():
     fx = {f"flame_{n}": (16, 16, 14, 8, 8)
           for n in ("center", "h", "v", "right", "left", "up", "down")}
     fx["brick_smoke"] = (32, 32, 20, 16, 16)
-    require({p.name for p in arcade.iterdir()} == ({f"{name}.png" for name in contracts | fx} | {"worker", "actors", "pickups", "deployed", "faithful-flame", "faithful-worker", "faithful-pickups", "faithful-doors", "faithful-effects", "faithful-special", "faithful-skater", "faithful-girl"}),
+    require({p.name for p in arcade.iterdir()} == ({f"{name}.png" for name in contracts | fx} | {"worker", "actors", "pickups", "deployed", "faithful-flame", "faithful-worker", "faithful-pickups", "faithful-doors", "faithful-effects", "faithful-special", "faithful-skater", "faithful-girl", "faithful-fatman"}),
             "Missing or unregistered stage 1 object artwork")
     check_stage01_doors(anim, arcade, meta)
     for name, contract in (contracts | fx).items():
@@ -831,9 +831,44 @@ def check_stage01_girl():
     print("PASS 80 girl idle, directional walk and KO frames: exact silhouettes, palette budget and original pivots")
 
 
+def check_stage01_fatman():
+    anim = ASSETS / "anim"
+    meta = json.loads((anim / "meta.json").read_text())
+    pal = [tuple(bytes.fromhex(c[1:])) for c in json.loads((anim / "player_palettes.json").read_text())["players"][0]]
+    folder = anim / "hd/arcade01/faithful-fatman"
+    clips = {"fatman": 32, **{f"original_{i}": 8 for i in range(12,16)}, "original_16": 16}
+    require({p.stem for p in folder.iterdir()} == set(clips), "Wrong Fatman resources")
+    for name, frames in clips.items():
+        w = 32 if name == "original_16" else 16
+        m = meta[name]
+        require(tuple(m[k] for k in ("w","h","frames","ax","ay")) == (w,24,frames,w//2,12), "Girl metadata drift")
+        before = png_rgba_rows(anim/f"{name}_idx.png")
+        path = folder/f"{name}.png"
+        require(png_size(path)==(frames*w*8,192), "Expected 8× Fatman frame geometry")
+        after = png_rgba_rows(path)
+        for f in range(frames):
+            desired = [[], [], []]
+            observed = [[], [], []]
+            for y in range(24):
+                for x in range(w):
+                    sx = f * w + x
+                    old = before[y][sx*4:sx*4+4]
+                    px = after[y*8+4][(sx*8+4)*4:(sx*8+5)*4]
+                    require((old[3]>=128)==(px[3]>=128), f"{name} {f}: stock silhouette drift")
+                    if old[3]<128:
+                        continue
+                    for j in range(3):
+                        desired[j].append(pal[old[0]&15][j])
+                        observed[j].append(px[j])
+            for d,o in zip(desired,observed):
+                require(abs(sum(d)-sum(o))/len(d)<=4.5, f"{name} {f}: material palette drift")
+    print("PASS 80 Fatman idle, directional walk and KO frames: exact silhouettes, palette budget and original pivots")
+
+
 if __name__ == "__main__":
     check_stage01_skater()
     check_stage01_girl()
+    check_stage01_fatman()
     check_stage01_actor_footprints()
     check_faithful_touch_cap()
     check_levels()
