@@ -98,6 +98,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private val faithfulHudSmall by lazy {
         OriginalBitmapText(context.assets, "game_0", "hud/faithful01/game_0.png")
     }
+    private val faithfulStageHud by lazy { FaithfulStageHud(context.assets) }
+    private var faithfulStageHudLayout: FaithfulStageHudLayout? = null
     private fun matchHudSmall(g: Game) =
         if (assets.usesFaithfulStageOne(g.level, g.mode)) faithfulHudSmall else hudSmall
     private val trophy = assets.anim("trophy")
@@ -159,6 +161,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             cancelGameplayTouch()
             buttons.clear() // Previous hit boxes are in the old surface coordinates.
             touchControls = TouchControls.forSurface(w.toFloat(), hgt.toFloat(), gameH.toFloat())
+            faithfulStageHudLayout = FaithfulStageHudLayout.create(w.toFloat(), hgt.toFloat(), gameH.toFloat())
             arcadeHudLayout = ArcadeHudLayout.create(w.toFloat(), hgt.toFloat(), gameH.toFloat(), remote = false)
             arcadeRemoteHudLayout = ArcadeHudLayout.create(w.toFloat(), hgt.toFloat(), gameH.toFloat(), remote = true)
         }
@@ -752,6 +755,14 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     }
 
     private fun drawHud(c: Canvas, g: Game) {
+        val faithful = faithfulStageHudLayout
+        if (faithful != null && assets.usesFaithfulStageOne(g.level, g.mode)) {
+            faithfulStageHud.draw(c, faithful, height.toFloat(), faithfulHudSmall, g)
+            if (!g.roundConcluded) faithful.menu.let { box ->
+                addButton(box.left, box.top, box.right, box.bottom, "", 0) { toggleMatchPause() }
+            }
+            return
+        }
         val w = width.toFloat()
         if (g.domination || g.lastManStanding || g.ctf || g.deathmatch) {
             if (g.domination) drawDominationHud(c, g) else if (g.ctf) drawCtfHud(c, g) else if (g.deathmatch) drawDeathmatchHud(c, g) else drawLmsHud(c, g)
@@ -1014,6 +1025,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
 
         // Action controls remain independent of the stick pointer.
         val (bombX, bombY, bombR) = touchControls.bomb
+        if (faithfulStageHudLayout != null && assets.usesFaithfulStageOne(g.level, g.mode))
+            faithfulStageHud.actionSocket(c, touchControls.bomb)
         val s = (bombR * 1.6f).toInt()
         assets.stageNormalBomb(g.level, g.mode).drawIn(c, (t * 3).toInt(),
             Rect((bombX - s / 2).toInt(), (bombY - s / 2).toInt(),

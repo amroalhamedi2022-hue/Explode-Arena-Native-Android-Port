@@ -81,6 +81,25 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         }
     }
 
+    // Both orientations are one family. Preserve the stock pair if either authored
+    // strip is unavailable instead of mixing different material/shadow treatments.
+    private val faithfulStageOneDoors by lazy {
+        val horizontal = authoredStageStrip("door_h", "faithful-doors/door_h", density = 8)
+        val vertical = authoredStageStrip("door_v", "faithful-doors/door_v", density = 8)
+        if (horizontal != null && vertical != null) mapOf("door_h" to horizontal, "door_v" to vertical)
+        else {
+            horizontal?.bitmap?.recycle()
+            vertical?.bitmap?.recycle()
+            emptyMap()
+        }
+    }
+
+    internal fun stageDoor(level: Level, mode: Mode, horizontal: Boolean): Anim {
+        val name = if (horizontal) "door_h" else "door_v"
+        return if (usesFaithfulStageOne(level, mode)) faithfulStageOneDoors[name] ?: anim(name)
+        else stageAnim(level, name)
+    }
+
     private val stageOneSprites = setOf("door_h", "door_v", "key")
 
     private val stageOneEffects = setOf("flame_center", "flame_up", "flame_v", "flame_down",

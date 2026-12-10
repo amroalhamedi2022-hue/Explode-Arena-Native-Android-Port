@@ -117,8 +117,7 @@ def check_stage01_bricks(folder):
     atlas = png_rgba_rows(ASSETS/"tiles_arena.png")
     cols = png_size(ASSETS/"tiles_arena.png")[0]//8
     ids=(751,752,766,767)
-    totals=[[0,0,0],[0,0,0]]
-    n=0
+    brass = []
     for y in range(16):
         for x in range(16):
             tile=ids[y//8*2+x//8]
@@ -128,13 +127,57 @@ def check_stage01_bricks(folder):
             bt=4*(x*8+4)
             old_opaque=source[at+3]>=128
             require(old_opaque==(new[bt+3]>=128), "Faithful brick silhouette drift")
-            if old_opaque:
-                n+=1
-                for c in range(3):
-                    totals[0][c]+=source[at+c]
-                    totals[1][c]+=new[bt+c]
-    require(n>0 and max(abs(a-b)/n for a,b in zip(*totals))<=5, "Faithful brick palette drift")
-    print("PASS stage 1 brick sprite: 42 exact original matches, stage binding, 8× held pose and palette")
+            if old_opaque and source[at] > 120 and source[at] - source[at+2] > 25:
+                brass.append(tuple(new[bt:bt+3]))
+    require(len(brass) == 52, "Stock brick brass-face mask changed")
+    r, g, b = (sum(channel)/len(brass) for channel in zip(*brass))
+    require(140 <= r <= 188 and 100 <= g <= 150 and r-g >= 22 and g-b >= 35,
+            "Faithful brick lost muted yellow-brass material")
+    require(sum(max(pixel) >= 230 for pixel in brass) <= 8,
+            "Faithful brick has excessive highlight clipping")
+    center = art[7*8+4][(8*8+4)*4:][:3]
+    require(center[2] > center[1] > center[0], "Faithful brick lost its slate-blue inset")
+    print("PASS stage 1 brick sprite: 42 exact mapped cells, stock silhouette, matte brass and slate inset")
+
+
+def check_stage01_doors(anim, arcade, meta):
+    group = arcade / "faithful-doors"
+    require({p.name for p in group.iterdir()} == {"door_h.png", "door_v.png"},
+            "Stage 1 gate orientation pack incomplete")
+    level = json.loads((ASSETS / "levels/lvl000.json").read_text())
+    expected = {(13, 0, 3, 1), (8, 10, 1, 0)}
+    gates = {(g["x"]//16, g["y"]//16, g["key"], g["exit"])
+             for g in level["objects"] if g["kind"] == 69}
+    require(gates == expected and all(
+        level["grid"][cy*level["gridW"]+cx-1] == 1 and
+        level["grid"][cy*level["gridW"]+cx+1] == 1
+        for cx, cy, _, _ in gates), "Stage 1 gate identities or orientation changed")
+    for name, pins in (("door_h", ((2,15), (21,15))), ("door_v", ((6,2), (6,21)))):
+        stock, hd = anim / f"{name}.png", group / f"{name}.png"
+        require(tuple(meta[name][k] for k in ("w", "h", "frames", "ax", "ay")) == (24,24,3,12,12),
+                f"{name}: stock dimensions, frames or pivot changed")
+        require(png_size(hd) == (576,192), f"{name}: not three 8× RGBA poses")
+        stock_rows, hd_rows = png_rgba_rows(stock), png_rgba_rows(hd)
+        seen = set()
+        for frame in range(3):
+            filled = covered = 0
+            silhouette = []
+            for y in range(24):
+                for x in range(24):
+                    a = 4*(frame*24+x); b = 4*(frame*192+x*8+4)
+                    old, new = stock_rows[y][a:a+4], hd_rows[y*8+4][b:b+4]
+                    require(new[3] < 128 or old[3] >= 128, f"{name}: opaque pose escaped stock envelope")
+                    silhouette.append(new[3] >= 128)
+                    rgb = old[:3]
+                    if old[3] >= 128 and (max(rgb)-min(rgb) >= 8 or sum(rgb) >= 56*3):
+                        filled += 1
+                        covered += new[3] >= 128
+            require(filled and covered/filled >= .88, f"{name}: authoring lost a large part of the gate")
+            require(all(hd_rows[y*8+4][4*(frame*192+x*8+4)+3] >= 225 for x,y in pins),
+                    f"{name}: misplaced hinge in frame {frame}")
+            seen.add(tuple(silhouette))
+        require(len(seen) == 3, f"{name}: gate no longer has three distinct poses")
+    print("PASS 2 keyed Stage 1 gates; 6 authored poses stay inside stock bounds with locked hinges")
 
 
 def check_animation_strips():
@@ -170,8 +213,9 @@ def check_animation_strips():
     fx = {f"flame_{n}": (16, 16, 14, 8, 8)
           for n in ("center", "h", "v", "right", "left", "up", "down")}
     fx["brick_smoke"] = (32, 32, 20, 16, 16)
-    require({p.name for p in arcade.iterdir()} == ({f"{name}.png" for name in contracts | fx} | {"worker", "actors", "pickups", "deployed", "faithful-flame", "faithful-worker", "faithful-pickups"}),
+    require({p.name for p in arcade.iterdir()} == ({f"{name}.png" for name in contracts | fx} | {"worker", "actors", "pickups", "deployed", "faithful-flame", "faithful-worker", "faithful-pickups", "faithful-doors"}),
             "Missing or unregistered stage 1 object artwork")
+    check_stage01_doors(anim, arcade, meta)
     for name, contract in (contracts | fx).items():
         w, h, count, ax, ay = contract
         m = meta[name]
@@ -421,6 +465,10 @@ def check_faithful_pickups():
 
 
 def check_arcade_hud():
+    slate = ASSETS / "hud/faithful01/blue-slate.png"
+    require(png_size(slate) == (384,256), "Stage 1 blue HUD has the wrong surface resolution")
+    with slate.open("rb") as f:
+        require(f.read(26)[24:26] == bytes([8,2]), "Stage 1 blue HUD surface must be opaque RGB8")
     hud = ASSETS / "hud/arcade01"
     require({p.name for p in hud.iterdir()} == {"socket.png", "cap.png", "action.png"},
             "Arcade control pack must contain all three cutouts")

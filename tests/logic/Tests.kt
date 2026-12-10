@@ -2,6 +2,7 @@ package it.pryder.explodearena
 fun obj(k:Int,x:Int,y:Int,key:Int=0,exit:Boolean=false,id:Int=0)=Obj(k,x*16+8,y*16+8,key,exit,id)
 fun main(args: Array<String>){
  checkArenaLights()
+ checkGatePresentation()
  val g=Game(Assets(Level(listOf(obj(63,2,2),obj(69,3,2,1,true)))),Mode.ADVENTURE,0,"worker",0)
  g.human.range=4; g.placeBomb(g.human); g.bombs.single().timer=0f; g.update(.01f)
  check(g.flames.none{it.cy==2&&it.cx>=3}); println("PASS closed door blocks explosion")

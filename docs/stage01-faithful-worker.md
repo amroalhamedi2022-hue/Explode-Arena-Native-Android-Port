@@ -1,21 +1,24 @@
 # Stage 1 worker art, original native sprite registration
 
-The faithful Stage 1 pack is separate from the earlier preview redesign. The
-default worker is drawn at the original 16×24 logical size with pivot (8,12).
-Its 32 standing poses, 32 walking poses and 11 knockout frames are rendered
-from 8× RGBA strips. OriginalCharacterMotion, atlas order, 32 Hz timing,
-camera, camera tracking, movement, hit areas and original palette definitions
-are untouched. The loader uses all three strips together or falls back to
-stock. Alternate palettes, characters, arenas and modes fall back to stock.
+The default worker is still drawn at the original 16×24 logical size and
+(8,12) pivot. Its 32 standing poses, 32 walking poses and 11 knockout
+frames use 8× RGBA. OriginalCharacterMotion, atlas order, 32 Hz timing,
+camera, movement, hit areas and original palette definitions are unchanged.
+The loader uses all three strips together or falls back to stock.
+Alternate palettes, characters, arenas and modes still use stock art.
 
-The artwork was made from two generated sources: a square four-material
-painting (red cap canvas, cyan worker cloth, black trousers/leather, soot)
-and four painted views derived from the original actor reference. The
-paintings are used as lighting and material detail, not as replacement
-geometry. Registration via `tools/pack_faithful_worker.py` maps them to the
-stock per-frame style and silhouette, smooths subpixel edges and preserves
-original pixel-center coverage. `tests/assets/check.py` verifies all frames,
-RGBA size, original logical silhouettes and visible palette balance.
+The revision replaces the earlier cloth-swatch method with painted figures
+in a 4×4 sheet based on the original idle and walking poses. A separate
+4×3 knockout sheet follows the original 11 silhouette/ash phases. The
+adult work jacket, flat cap, black boots, overhead perspective and original
+poses were used as source blueprints, not reinterpreted as a new design.
+The authors' sheets are artwork references, not bundled runtime files.
 
-The sources are retained as authoring references outside the runtime package;
-no downloaded artwork or original game archives are needed by the packer.
+`tools/pack_faithful_worker.py poses.png knockout.png` maps the authored
+figures' cap, chest, sleeve and leg details per direction to the original
+logical silhouettes, preserving the stock coverage at pixel centers.
+The complete artwork is spatially remapped and palette-graded rather
+than using new cloth swatches or magnifying the original pixels.
+
+`tests/assets/check.py` verifies all 75 silhouettes and palettes and the
+shared arena registrations. No gameplay resources have changed.

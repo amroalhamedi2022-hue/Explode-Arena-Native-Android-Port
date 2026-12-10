@@ -483,8 +483,8 @@ class Game(
     private val ctfReappear = assets.anim("ctf_reappear")
     private val flameAnims = listOf("flame_center", "flame_up", "flame_v", "flame_down", "flame_left", "flame_h", "flame_right")
         .associateWith { assets.stageAnim(level, it) }
-    private val doorH = assets.stageAnim(level, "door_h")
-    private val doorV = assets.stageAnim(level, "door_v")
+    private val doorH = assets.stageDoor(level, mode, horizontal = true)
+    private val doorV = assets.stageDoor(level, mode, horizontal = false)
     private val keyAnim = assets.stageKey(level, mode)
     private val neutralStation by lazy { assets.anim("station_neutral") }
     private val teamColor = intArrayOf(color, (color + 4) % 9)   // +4 come nel gioco originale
