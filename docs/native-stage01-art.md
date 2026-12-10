@@ -84,3 +84,26 @@ The stage checksum selects the skin. Other maps, incomplete art packs,
 and heights where the layout cannot fit fall back to the stock deck.
 HUD geometry tests cover ten screen sizes, including compact screens,
 tablets and short landscape surfaces, with and without remote controls.
+
+## Default worker: idle and four-direction locomotion
+
+The red-helmet, teal-jacket worker uses newly authored transparent art in
+Arcade stage 1 at palette slot 0. The original indexed PNGs are untouched.
+
+| Original asset identity | Replacement under `anim/hd/arcade01/worker/` | Frames |
+| --- | --- | --- |
+| `anim/worker_idx.png` | `worker.png` | Four idle sequences of eight frames |
+| `anim/original_1_idx.png` | `original_1.png` | Four walk sequences of eight frames |
+
+Within each strip, frames 0–7 face east, 8–15 south, 16–23 west,
+and 24–31 north. Existing original clip ranges, timing, render depth,
+pixel-space pivot (8, 12), and 16 × 24 logical draw area remain unchanged.
+The 6× cutouts use the hero's helmet as the visual center through each gait
+cycle; their feet rest on a consistent ground line. Both sheets are decoded
+only on the matching map, mode and palette. They total 3.375 MiB decoded.
+If one sheet is missing or invalid, both states use original sprites.
+Other costumes, color variants, maps, menus and the death clip remain stock.
+
+Verification: `python3 tests/assets/check.py` checks both strip contracts.
+Game simulation and original frame-command timing are unchanged; neither
+palette selection nor gameplay sprites in other modes are affected.

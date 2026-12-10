@@ -133,6 +133,32 @@ class Assets(context: Context) {
         Anim(out, m.getInt("w"), m.getInt("h"), m.getInt("frames"), m.getInt("ax"), m.getInt("ay"))
     }
 
+    // The two authored strips are a single character skin. Never mix stock and HD
+    // between a stop and a step, and don't overwrite the palette-indexed originals.
+    private val stageOneWorkerMotion by lazy {
+        val sources = listOf("worker", "original_1")
+        val art = LinkedHashMap<String, Anim>()
+        for (name in sources) {
+            val m = meta.getJSONObject(name)
+            val strip = SpriteStrip(m.getInt("w"), m.getInt("h"), m.getInt("frames"))
+            val replacement = hdStrip("anim/hd/arcade01/worker/$name.png", strip, 6)
+            if (replacement == null) {
+                art.values.forEach { it.bitmap.recycle() }
+                return@lazy emptyMap()
+            }
+            art[name] = Anim(replacement, strip.width, strip.height, strip.frames, m.getInt("ax"), m.getInt("ay"))
+        }
+        art
+    }
+
+    internal fun fighterMovement(level: Level, mode: Mode, fighter: Fighter, asset: String): Anim {
+        if (mode == Mode.ADVENTURE && level.index == 0 && level.sourceSha256 == ArenaBrickArt.STAGE_SHA &&
+            fighter.character == "worker" && fighter.color == 0 && (asset == "worker" || asset == "original_1")) {
+            stageOneWorkerMotion[asset]?.let { return it }
+        }
+        return tinted(asset, fighter.color)
+    }
+
     fun character(ch: String, color: Int) = tinted(ch, color)
     /** Qualunque sprite a indici (bandiere, basi…) colorato con una palette giocatore. */
     fun tintedAnim(name: String, color: Int) = tinted(name, color)

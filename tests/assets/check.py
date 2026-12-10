@@ -142,7 +142,7 @@ def check_animation_strips():
     fx = {f"flame_{n}": (16, 16, 14, 8, 8)
           for n in ("center", "h", "v", "right", "left", "up", "down")}
     fx["brick_smoke"] = (32, 32, 20, 16, 16)
-    require({p.name for p in arcade.iterdir()} == {f"{name}.png" for name in contracts | fx},
+    require({p.name for p in arcade.iterdir()} == ({f"{name}.png" for name in contracts | fx} | {"worker"}),
             "Missing or unregistered stage 1 object artwork")
     for name, contract in (contracts | fx).items():
         w, h, count, ax, ay = contract
@@ -155,6 +155,18 @@ def check_animation_strips():
         with candidate.open("rb") as image:
             require(image.read(26)[25:26] == bytes([6]), f"{name}: expected RGBA PNG")
     print("PASS stage 1 artwork: two 8× gates, 8× key and eight 4× effects; original frame contracts")
+    hero = arcade / "worker"
+    require({p.name for p in hero.iterdir()} == {"worker.png", "original_1.png"},
+            "Expected complete 6× idle and walk artwork for the default Stage 1 worker")
+    for name in ("worker", "original_1"):
+        m = meta[name]
+        require(tuple(m[k] for k in ("w", "h", "frames", "ax", "ay")) == (16, 24, 32, 8, 12),
+                f"{name}: worker art is not bound to the original four directions, frames and pivot")
+        path = hero / f"{name}.png"
+        require(png_size(path) == (3072, 144), f"{name}: invalid 6× worker dimensions")
+        with path.open("rb") as image:
+            require(image.read(26)[25:26] == bytes([6]), f"{name}: expected RGBA PNG")
+    print("PASS Stage 1 worker: original 32 idle and 32 walk frames, 6× RGBA, unchanged pivot")
     print(f"PASS {len(files)} bundled animation strips: dimensions, pivots, and required assets")
 
 

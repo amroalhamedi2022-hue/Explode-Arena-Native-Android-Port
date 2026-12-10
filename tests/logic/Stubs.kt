@@ -19,6 +19,7 @@ class Assets(val fixture:Level, private val enemyAssets: Set<String>? = null) {
  fun stageAnim(level:Level, n:String)=anim(n)
  fun enemyAnim(n:String)=anim(OriginalCharacterMotion.enemyAtlas(n) { enemyAssets?.contains(it) ?: true })
  fun tintedAnim(n:String,c:Int)=Anim()
+ fun fighterMovement(l:Level,m:Mode,f:Fighter,n:String)=tintedAnim(n,f.color)
  fun death(c:Int)=Anim()
  fun character(n:String,c:Int)=Anim()
  val playedSounds = mutableListOf<String>()

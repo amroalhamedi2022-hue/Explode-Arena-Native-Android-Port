@@ -1446,7 +1446,7 @@ class Game(
                 }
                 if (w.invulnerable <= 0f || ((time * 10).toInt() % 2 != 0)) {
                     val clip = OriginalCharacterMotion.movement(w.character, w.dir, w.visualMoving)
-                    assets.tintedAnim(clip.asset, w.color).draw(c, clip.at(w.visualT), w.x, w.spriteY, p)
+                    assets.fighterMovement(level, mode, w, clip.asset).draw(c, clip.at(w.visualT), w.x, w.spriteY, p)
                 }
                 w.carrying?.let { b -> assets.tintedAnim("flag", teamColor[b.team]).draw(c, Original.ctfFlagFrame(b.t, w.dir), w.x + 4f, w.y - 14f, p) }
             }
