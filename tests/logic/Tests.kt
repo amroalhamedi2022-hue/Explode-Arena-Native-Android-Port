@@ -302,6 +302,31 @@ fun main(args: Array<String>){
  check(focus.receive(resumed,MusicFocus.Signal.GAIN)==MusicFocus.Action.NONE && !focus.granted)
  println("PASS pause and release invalidate stale Android focus callbacks")
 
+ val pendingResult = ResultMusicCue()
+ var resultOwner = 0L
+ check(focus.acquire {resultOwner=it;true})
+ check(focus.receive(resultOwner,MusicFocus.Signal.TEMPORARY_LOSS)==MusicFocus.Action.PAUSE && focus.temporarilyInterrupted)
+ pendingResult.enqueue("vittoria")
+ check(pendingResult.consume(focus.granted,focus.temporarilyInterrupted)==null)
+ check(focus.receive(resultOwner,MusicFocus.Signal.GAIN)==MusicFocus.Action.RESUME && !focus.temporarilyInterrupted)
+ check(pendingResult.consume(focus.granted,focus.temporarilyInterrupted)=="vittoria")
+ check(pendingResult.consume(focus.granted,focus.temporarilyInterrupted)==null)
+ pendingResult.enqueue("sconfitta")
+ check(focus.receive(resultOwner,MusicFocus.Signal.TEMPORARY_LOSS)==MusicFocus.Action.PAUSE)
+ check(pendingResult.consume(focus.granted,focus.temporarilyInterrupted)==null)
+ pendingResult.clear()
+ check(focus.receive(resultOwner,MusicFocus.Signal.GAIN)==MusicFocus.Action.RESUME)
+ check(pendingResult.consume(focus.granted,focus.temporarilyInterrupted)==null)
+ focus.clear()
+ pendingResult.enqueue("vittoria")
+ check(!focus.acquire { false } && !focus.temporarilyInterrupted)
+ check(pendingResult.consume(focus.granted,focus.temporarilyInterrupted)==null)
+ check(focus.acquire { true })
+ check(pendingResult.consume(focus.granted,focus.temporarilyInterrupted)==null)
+ focus.clear()
+ println("PASS a result cue waits for returning Android audio focus once and never replays after cancellation or denial")
+
+
 
  check(vol(168f,0f)==1f/64 && vol(175.99f,0f)==1f/64 && vol(176f,0f)==0f)
  check(vol(88f,88f)==0f && vol(80f,88f)==1f/64)

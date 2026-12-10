@@ -10,6 +10,8 @@ internal class MusicFocus {
     var granted = false
         private set
 
+    val temporarilyInterrupted get() = active != null && !granted
+
     fun acquire(request: (Long) -> Boolean): Boolean {
         if (active != null) return granted
         val token = ++generation
@@ -40,5 +42,20 @@ internal class MusicFocus {
     fun clear() {
         granted = false
         active = null
+    }
+}
+
+
+/** Retain one result cue only while an owned focus request is temporarily interrupted. */
+internal class ResultMusicCue {
+    private var pending: String? = null
+
+    fun enqueue(name: String) { pending = name }
+    fun clear() { pending = null }
+
+    fun consume(focusGranted: Boolean, interrupted: Boolean): String? {
+        if (focusGranted) return pending.also { clear() }
+        if (!interrupted) clear()
+        return null
     }
 }

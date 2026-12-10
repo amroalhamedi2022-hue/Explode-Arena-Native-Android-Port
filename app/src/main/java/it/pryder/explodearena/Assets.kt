@@ -404,6 +404,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     @Volatile private var paused = true
     @Volatile private var released = false
     private val focus = MusicFocus()
+    private val resultCue = ResultMusicCue()
     private var abandonPlatformFocus: (() -> Unit)? = null
 
     private fun mayPlayMusic() = !released && !paused && musicOn
@@ -411,7 +412,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         set(v) {
             field = v
             if (!released) audio.post {
-                if (!musicOn) { stopMusicNow(); stopJingleNow(); abandonFocus() }
+                if (!musicOn) { resultCue.clear(); stopMusicNow(); stopJingleNow(); abandonFocus() }
                 else syncMusic()
             }
         }
@@ -424,7 +425,9 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     }
 
     private fun syncMusic() {
-        if (!mayPlayMusic() || !loopWanted || !requestFocus()) return
+        if (!loopWanted) return
+        resultCue.clear()
+        if (!mayPlayMusic() || !requestFocus()) return
         val track = wantedTrack
         val mp = music
         if (mp != null && currentTrack == track) {
@@ -452,10 +455,26 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         audio.post {
             if (loopWanted) return@post // a newer scene superseded the result
             stopMusicNow(); stopJingleNow()
-            if (!mayPlayMusic() || !requestFocus()) return@post
-            jingle = openTrack(name, false)
-            if (jingle == null) abandonFocus()
+            resultCue.clear()
+            if (!mayPlayMusic()) return@post
+            resultCue.enqueue(name)
+            syncResultMusic()
         }
+    }
+
+    private fun syncResultMusic() {
+        if (loopWanted || !mayPlayMusic()) {
+            resultCue.clear()
+            return
+        }
+        val granted = requestFocus()
+        val name = resultCue.consume(granted, focus.temporarilyInterrupted)
+        if (name == null) {
+            if (!focus.temporarilyInterrupted) abandonFocus()
+            return
+        }
+        jingle = openTrack(name, false)
+        if (jingle == null) abandonFocus()
     }
 
     private fun playbackSpeed(mp: MediaPlayer) = try { mp.playbackParams.speed.toString() } catch (e: Exception) { "unknown" }
@@ -511,6 +530,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
                 catch (_: IllegalStateException) { stopJingleNow() }
             }
             MusicFocus.Action.STOP -> {
+                resultCue.clear()
                 stopMusicNow(); stopJingleNow(); abandonFocus()
             }
             MusicFocus.Action.RESUME -> if (mayPlayMusic()) {
@@ -519,7 +539,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
                     if (mp != null) {
                         try { if (!isPlaying(mp)) mp.start() }
                         catch (_: IllegalStateException) { stopJingleNow(); abandonFocus() }
-                    } else abandonFocus()
+                    } else syncResultMusic()
                 }
             }
         }
@@ -607,17 +627,18 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         paused = true
         if (!released) audio.post {
             try { music?.let { if (isPlaying(it)) it.pause() } } catch (_: IllegalStateException) { stopMusicNow() }
+            resultCue.clear()
             stopJingleNow(); abandonFocus()
         }
     }
 
     fun stopMusic() = audio.post { stopMusicNow() }
-    fun stopJingle() = audio.post { stopJingleNow() }
+    fun stopJingle() = audio.post { resultCue.clear(); stopJingleNow() }
 
     fun release() {
         if (released) return
         released = true; paused = true
         effects.release()
-        audio.post { stopMusicNow(); stopJingleNow(); abandonFocus(); audioThread.quitSafely() }
+        audio.post { resultCue.clear(); stopMusicNow(); stopJingleNow(); abandonFocus(); audioThread.quitSafely() }
     }
 }
