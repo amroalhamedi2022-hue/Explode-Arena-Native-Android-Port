@@ -203,3 +203,21 @@ bound to Stage 1's original level checksum. Its seven parts load atomically;
 missing or invalid art uses the stock seven-piece family, rather than
 creating mixed joins. Decoded footprint is 3,612,672 bytes. Stage 1
 brick destruction smoke and all other stages still use their stock art.
+
+### Palette-locked fire revision
+
+The later 8× texture pack replaces the 6× faithful fire assets. Painted
+thermal material is calibrated independently against the palette of
+the *same original frame*, before rendering. CI checks each of the 98
+frames for stock logical coverage and at most one RGB level of
+per-channel mean error in the opaque body. This prevents cream or
+yellow-white art drifting into an orange ember frame. The new image
+detail inside each envelope is retained; no pixel-stretched stock
+color pattern is used as the output.
+
+The software glow uses a reduced central emitter and smaller fading
+emitters along the arms, on the existing occluding light map behind
+sprites. Maximum blending caps overlaps; it is a restrained local bloom,
+not full-screen post-processing or hardware ray tracing. Off still
+renders the same flame color and silhouette. Same simulation and same
+stock all-or-none compatibility fallback. Decoded art budget 6,422,528 B.

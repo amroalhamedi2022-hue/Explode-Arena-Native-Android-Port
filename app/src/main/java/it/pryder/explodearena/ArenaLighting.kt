@@ -33,8 +33,17 @@ internal class ArenaLighting(private val level: Level) {
             for (flame in g.flames) {
                 if (flame.kind!="flame_center") continue
                 val p=(1f-flame.t/Game.FLAME_TIME).coerceIn(0f,1f)
-                if(p>.1f) lights.add(ArenaLightField.Light(flame.cx*16+8f,flame.cy*16+8f,56,(76*p).toInt()))
+                if(p>.1f) lights.add(ArenaLightField.Light(flame.cx*16+8f,flame.cy*16+8f,48,(61*p).toInt()))
                 if(lights.size==ArenaLightField.MAX_LIGHTS) break
+            }
+            // Smaller emitters along the active arms add a soft local bloom
+            // outside the sprite. They use the same occlusion and maximum
+            // blend, so intersections can't stack and bleach the fire.
+            for (flame in g.flames) {
+                if(lights.size==ArenaLightField.MAX_LIGHTS) break
+                if(flame.kind=="flame_center") continue
+                val p=(1f-flame.t/.44f).coerceIn(0f,1f)
+                if(p>.22f) lights.add(ArenaLightField.Light(flame.cx*16+8f,flame.cy*16+8f,24,(28*p).toInt()))
             }
             for (bomb in g.bombs) {
                 if(lights.size==ArenaLightField.MAX_LIGHTS) break

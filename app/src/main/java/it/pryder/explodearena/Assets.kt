@@ -93,7 +93,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     private val faithfulFlames by lazy {
         val pack = LinkedHashMap<String, Anim>()
         for (name in faithfulFlameNames) {
-            val strip = authoredStageStrip(name, "faithful-flame/$name")
+            val strip = authoredStageStrip(name, "faithful-flame/$name", density = 8)
             if (strip == null) {
                 pack.values.forEach { it.bitmap.recycle() }
                 return@lazy emptyMap()
@@ -176,10 +176,10 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     private fun isDefaultWorker(fighter: Fighter): Boolean =
         fighter.character == "worker" && fighter.color == 0
 
-    private fun authoredStageStrip(name: String, path: String): Anim? {
+    private fun authoredStageStrip(name: String, path: String, density: Int = 6): Anim? {
         val m = meta.getJSONObject(name)
         val strip = SpriteStrip(m.getInt("w"), m.getInt("h"), m.getInt("frames"))
-        val bmp = hdStrip("anim/hd/arcade01/$path.png", strip, 6) ?: return null
+        val bmp = hdStrip("anim/hd/arcade01/$path.png", strip, density) ?: return null
         return Anim(bmp, strip.width, strip.height, strip.frames, m.getInt("ax"), m.getInt("ay"))
     }
 

@@ -227,8 +227,8 @@ def check_animation_strips():
     print(f"PASS {len(files)} bundled animation strips: dimensions, pivots, and required assets")
 
 
-def png_rgba_alpha(path):
-    """Decode alpha of the bundled non-interlaced RGBA8 atlases without dependencies."""
+def png_rgba_rows(path):
+    """Decode the bundled non-interlaced RGBA8 atlases without dependencies."""
     data = path.read_bytes()
     w, h = png_size(path)
     require(data[24:29] == bytes([8, 6, 0, 0, 0]), f"{path.name}: unsupported PNG format")
@@ -249,9 +249,7 @@ def png_rgba_alpha(path):
         require(filt in (0, 1, 2, 3, 4), f"{path.name}: invalid row filter")
         row = bytearray(raw[k+1:k+1+stride])
         if filt:
-            # Color channels are not required; alpha filters only refer to
-            # alpha neighbors because the bytes-per-pixel is four.
-            for j in range(3, stride, 4):
+            for j in range(stride):
                 a = row[j-4] if j >= 4 else 0
                 b = old[j]
                 c = old[j-4] if j >= 4 else 0
@@ -266,7 +264,7 @@ def png_rgba_alpha(path):
                     pa, pb, pc = abs(p-a), abs(p-b), abs(p-c)
                     correction = a if pa <= pb and pa <= pc else b if pb <= pc else c
                 row[j] = (row[j]+correction)&255
-        out.append(row[3::4])
+        out.append(row)
         old = row
     return out
 
@@ -275,17 +273,33 @@ def check_faithful_flame(anim, folder):
     names = {f"flame_{n}.png" for n in ("center", "h", "v", "up", "down", "left", "right")}
     require({p.name for p in folder.iterdir()} == names, "The faithful flame family is atomic")
     for name in sorted(names):
-        require(png_size(folder/name) == (1344, 96), f"{name}: invalid 6× flame layout")
-        ref, art = png_rgba_alpha(anim/name), png_rgba_alpha(folder/name)
+        require(png_size(folder/name) == (1792, 128), f"{name}: invalid 8× flame layout")
+        ref, art = png_rgba_rows(anim/name), png_rgba_rows(folder/name)
         # Pixel-center coverage keeps the authored material inside the source
         # per-frame geometry, even when its subpixel edge is smoothly painted.
         for f in range(14):
             for y in range(16):
                 for x in range(16):
-                    old = ref[y][16*f+x] >= 128
-                    new = art[6*y+3][96*f+6*x+3] >= 128
+                    old = ref[y][(16*f+x)*4+3] >= 128
+                    new = art[8*y+4][(128*f+8*x+4)*4+3] >= 128
                     require(old == new, f"{name} frame {f} no longer matches logical pixel {x},{y}")
-    print("PASS 98 faithful flame frames: exact stock logical silhouettes and original sequence")
+            # Stock and HD must agree on the palette of the *same frame*.
+            # Ignore the antialiasing fringe; phase mismatches and bleached
+            # flames would fail this check even with the correct silhouette.
+            def visible(rows, start, stop):
+                totals = [0, 0, 0]
+                count = 0
+                for row in rows:
+                    for i in range(start*4, stop*4, 4):
+                        if row[i+3] >= 128:
+                            count += 1
+                            for c in range(3):
+                                totals[c] += row[i+c]
+                return [x/count for x in totals] if count else totals
+            a, b = visible(ref,f*16,(f+1)*16), visible(art,f*128,(f+1)*128)
+            require(max(abs(p-q) for p,q in zip(a,b)) <= 1.0,
+                    f"{name} frame {f} no longer matches stock RGB balance")
+    print("PASS 98 faithful flame frames: exact stock logical silhouettes and same-phase RGB palette")
 
 
 def check_arcade_hud():
