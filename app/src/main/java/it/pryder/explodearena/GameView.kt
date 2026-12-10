@@ -30,6 +30,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private class Button(val rect: RectF, val label: String, val color: Int, val action: () -> Unit)
 
     private val preferences = context.getSharedPreferences("native_game_v1", Context.MODE_PRIVATE)
+    private var arenaLighting = preferences.getBoolean("arena_lighting", true)
     private val arcadeProgress = ArcadeProgress(ArenaCatalog.adventure.size, preferences.getInt("arcade_cleared", 0))
     private val assets = Assets(context).apply {
         musicOn = preferences.getBoolean("music_on", true)
@@ -496,6 +497,12 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         originalText(c,name,88f,12f,fontCyan,1f)
         when (screen) {
             Screen.SETTINGS -> {
+                originalText(c,if(arenaLighting) "ARENA LIGHT ON" else "ARENA LIGHT OFF",88f,160f,fontBig,.72f)
+                hit(20f,155f,156f,181f) {
+                    arenaLighting = !arenaLighting
+                    preferences.edit().putBoolean("arena_lighting",arenaLighting).apply()
+                    assets.play("menu_move")
+                }
                 originalText(c,if(assets.musicOn) "MUSIC ON" else "MUSIC OFF",88f,131f,fontBig,.9f)
                 hit(20f,128f,156f,153f) {
                     assets.musicOn = !assets.musicOn
@@ -705,10 +712,10 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         c.clipRect(0, 0, width, gameH)
         c.scale(scale, scale)
         c.translate(-camX, -camY)
-        g.draw(c, pixel)
+        g.draw(c, pixel, arenaLighting)
         c.restore()
 
-        val modernLayout = if (g.mode == Mode.ADVENTURE && g.level.index == 0 &&
+        val modernLayout = if (assets.previewRedesign && g.mode == Mode.ADVENTURE && g.level.index == 0 &&
             g.level.sourceSha256 == ArenaBrickArt.STAGE_SHA)
             (if (g.human.remote) arcadeRemoteHudLayout else arcadeHudLayout) else null
         val modernArt = if (modernLayout != null) arcadeHudArt else null

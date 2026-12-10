@@ -165,3 +165,22 @@ existing 24×24 rectangle, (12,12) pivot, 20 fps clock and cleanup. This
 is a visual replacement of the port's fallback puff, NOT a claim about
 the unverified original enemy palette or atlas sequence. Verified
 type-8 death animation and all other creatures keep their prior path.
+
+## Faithful revision: original design and arena lighting
+
+The redesigned actor, HUD and foreground artwork above are archived
+comparison experiments, not the default game's art direction. Native
+default rendering restores the original HUD layout/type, indexed character
+silhouettes and palettes, stock item and flame art and fixed clipping/order.
+The existing Stage 1 ground and stone backdrop stays: it was the part of
+the previous visual pass closest to the requested direction. The upgraded
+Android joystick behavior and verified engine work are unchanged.
+
+The **Arena Light** setting in Options controls a draw-only Stage 1
+pass. It traces short software 2D grid rays to a world-space low-resolution
+light buffer; live walls/bricks and closed gates block light. Warm falloff
+from exposed burning fuses and blast centers is filtered and composited
+behind the stock sprite silhouettes. Layered soft shadows ground fighters,
+creatures, and bombs. Nothing lights the HUD or changes game logic. This
+is neither hardware ray tracing nor a full-screen HDR post-process.
+With lighting off the unchanged original-sprite drawing path is used.

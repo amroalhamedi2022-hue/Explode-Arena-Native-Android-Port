@@ -104,7 +104,7 @@ class Level(
         const val CELL = 16
         const val FREE = 0; const val WALL = 1; const val BRICK = 2
 
-        fun load(assets: AssetManager, index: Int): Level {
+        fun load(assets: AssetManager, index: Int, previewRedesign: Boolean = false): Level {
             val bytes = assets.open(java.lang.String.format(java.util.Locale.ROOT, "levels/lvl%03d.json", index)).use { it.readBytes() }
             val json = JSONObject(bytes.decodeToString())
             val layers = mutableListOf<Layer>()
@@ -129,7 +129,7 @@ class Level(
             return Level(index, json.getInt("width"), json.getInt("height"), layers, objects,
                 json.getInt("gridW"), json.getInt("gridH"), grid, bricks, json.optInt("music", 0), json.optInt("bonusChance", 59),
                 ArenaRasterSpec.fingerprint(bytes)).apply {
-                brickArt = ArenaBrickArt.load(assets, this, brickLayers)
+                if (previewRedesign) brickArt = ArenaBrickArt.load(assets, this, brickLayers)
             }
         }
 

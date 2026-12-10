@@ -409,6 +409,7 @@ class Game(
     private val aiRandom by lazy { aiSessionRandom ?: OriginalRandom(rnd.nextInt()) }
     val level = assets.level(levelIndex)
     private val background = assets.backdrop(level)
+    private val lighting by lazy { assets.arenaLighting(level, mode) }
     val fighters = mutableListOf<Fighter>()
     val bombs = mutableListOf<Bomb>()
     val flames = mutableListOf<Flame>()
@@ -1381,8 +1382,10 @@ class Game(
     }
 
     // ---------------- disegno ----------------
-    fun draw(c: Canvas, p: Paint) {
+    fun draw(c: Canvas, p: Paint, lightingEnabled: Boolean = false) {
         background.draw(c, p)
+        val light = if (lightingEnabled) lighting else null
+        light?.ground(c, this)
         for (cy in 0 until level.gridH) for (cx in 0 until level.gridW)
             if (level.cell(cx, cy) == Level.BRICK) level.drawBrick(c, assets.tiles, cx, cy, p)
             else if (level.cell(cx, cy) == Level.FREE &&
@@ -1390,6 +1393,12 @@ class Game(
                 // Come nell'EXE: lampeggio grafico anche se occupato; collisione solo alla scadenza.
                 level.drawBrick(c, assets.tiles, cx, cy, p)
             }
+        if (light != null) {
+            for (b in bombs) light.contact(c,b.x,b.y+4f,5.6f,2.3f)
+            for (a in aliens) if (a.alive) light.contact(c,a.x,a.y+1.5f,5.0f,2.2f)
+            for (f in fighters) if (f.alive && !f.out &&
+                (f.invulnerable<=0f || ((time*10).toInt()%2!=0))) light.contact(c,f.x,f.y+4f,4.7f,2.0f)
+        }
         for (bn in bonuses) if (bn.hidden <= 0f) {
             val a = bonusAnims[bn.type] ?: continue
             // le lettere usano un frame fisso dell'animazione L-I-F-E

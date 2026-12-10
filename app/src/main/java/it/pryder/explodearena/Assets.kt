@@ -52,7 +52,7 @@ class Anim(val bitmap: Bitmap, val w: Int, val h: Int, val frames: Int, val ax: 
     }
 }
 
-class Assets(context: Context) {
+class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     private val am = context.assets
     private val meta = JSONObject(am.open("anim/meta.json").bufferedReader().use { it.readText() })
     private val cache = HashMap<String, Anim>()
@@ -64,13 +64,13 @@ class Assets(context: Context) {
     val levelCount = Level.count(am)
 
     fun anim(name: String, metaKey: String = name): Anim = cache.getOrPut(name) {
-        val hd = if (name == "bomb" && metaKey == name) "anim/hd/bomb.png" else null
+        val hd = if (previewRedesign && name == "bomb" && metaKey == name) "anim/hd/bomb.png" else null
         loadAnim(name, metaKey, hd)
     }
 
     /** Keep the stage-specific treatment out of the shared animation cache. */
     internal fun stageAnim(level: Level, name: String): Anim {
-        if (level.index != 0 || level.sourceSha256 != ArenaBrickArt.STAGE_SHA ||
+        if (!previewRedesign || level.index != 0 || level.sourceSha256 != ArenaBrickArt.STAGE_SHA ||
             name !in stageOneSprites && name !in stageOneEffects) return anim(name)
         return cache.getOrPut("arcade01:$name") {
             loadAnim(name, name, "anim/hd/arcade01/$name.png", if (name in stageOneEffects) 4 else 8)
@@ -150,7 +150,7 @@ class Assets(context: Context) {
     }
 
     private fun isFirstArcade(level: Level, mode: Mode): Boolean =
-        mode == Mode.ADVENTURE && level.index == 0 && level.sourceSha256 == ArenaBrickArt.STAGE_SHA
+        previewRedesign && mode == Mode.ADVENTURE && level.index == 0 && level.sourceSha256 == ArenaBrickArt.STAGE_SHA
 
     private fun isDefaultWorker(fighter: Fighter): Boolean =
         fighter.character == "worker" && fighter.color == 0
@@ -221,7 +221,10 @@ class Assets(context: Context) {
     fun art(ch: String, color: Int) = tinted("art_$ch", color)
     fun death(color: Int) = tinted("death", color)
 
-    fun level(i: Int) = Level.load(am, i)
+    fun level(i: Int) = Level.load(am, i, previewRedesign)
+    internal fun arenaLighting(level: Level, mode: Mode): ArenaLighting? =
+        if (!previewRedesign && mode == Mode.ADVENTURE && level.index == 0 &&
+            level.sourceSha256 == ArenaBrickArt.STAGE_SHA) ArenaLighting(level) else null
     internal fun backdrop(level: Level) = ArenaBackdrop.load(am, level, tiles)
 
     // ---------------- audio ----------------
