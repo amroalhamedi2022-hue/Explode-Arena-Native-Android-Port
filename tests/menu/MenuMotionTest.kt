@@ -41,4 +41,15 @@ fun main() {
     check(MenuMotion.originalBombFrame(1f/32,true)==0 && MenuMotion.originalBombFrame(2f/32,true)==1)
     check(MenuMotion.originalSparkFrame(3f/32,1)==1 && MenuMotion.originalSparkFrame(3f/32)==3)
     println("PASS recovered bomb and spark frame waits for menu003/004")
+    val swapped = IntArray(16) { 0xff000000.toInt() }
+    swapped[6]=0xff20aaff.toInt();swapped[7]=0xff0875bb.toInt();swapped[8]=0xff084786.toInt()
+    for (i in 9..14) swapped[i]=0xffa0f780.toInt()
+    check(HeroMenuPalette.tint(0xfffa1600.toInt(),swapped) != 0xfffa1600.toInt())
+    check(HeroMenuPalette.tint(0xff17e8ef.toInt(),swapped) != 0xff17e8ef.toInt())
+    check(HeroMenuPalette.tint(0xffdaab59.toInt(),swapped) == 0xffdaab59.toInt())
+    check(HeroMenuPalette.tint(0xffa8a8a8.toInt(),swapped) == 0xffa8a8a8.toInt())
+    check(HeroMenuPalette.tint(0x80eb1100.toInt(),swapped) ushr 24 == 128)
+    check(HeroMenuPalette.tint(0x0011ddf0,swapped) == 0x0011ddf0)
+    println("PASS: original hero clothing ramps, preserved alpha, skin and neutral pixels")
+
 }

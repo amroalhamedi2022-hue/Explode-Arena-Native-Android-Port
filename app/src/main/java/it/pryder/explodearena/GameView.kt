@@ -421,7 +421,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         val ys = floatArrayOf(75f, 68f, 68f, 70f)
         // Tutte le quattro illustrazioni originali: selezionato a colori, gli altri oscurati.
         for (i in CHARS.indices) {
-            val art = assets.art(CHARS[i], color)
+            val art = assets.selectionPortrait(CHARS[i], color)
             art.drawIn(c, 0, Rect(mx(xs[i]).toInt(), my(ys[i]).toInt(),
                 mx(xs[i]+art.w).toInt(), my(ys[i]+art.h).toInt()), if (i == charIndex) pixel else darkArt)
             hit(xs[i], 65f, min(176f, xs[i]+art.w), 135f) {

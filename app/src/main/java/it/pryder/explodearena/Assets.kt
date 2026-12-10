@@ -352,6 +352,35 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     fun tintedAnim(name: String, color: Int) = tinted(name, color)
     /** Illustrazione grande del personaggio (menu originale), nel colore scelto. */
     fun art(ch: String, color: Int) = tinted("art_$ch", color)
+    private val heroArt6x by lazy {
+        val result = linkedMapOf<String,Anim>()
+        for (name in listOf("worker","girl","fatman","skater")) {
+            val m=meta.getJSONObject("art_$name")
+            val strip=SpriteStrip(m.getInt("w"),m.getInt("h"),m.getInt("frames"))
+            val bmp=hdStrip("menu/hero-hd/$name.png",strip,6)
+            if(bmp==null) {
+                result.values.forEach{it.bitmap.recycle()}
+                return@lazy emptyMap()
+            }
+            result[name]=Anim(bmp,strip.width,strip.height,strip.frames,m.getInt("ax"),m.getInt("ay"))
+        }
+        result
+    }
+    private val tintedHeroArt=android.util.LruCache<String,Anim>(8)
+    internal fun selectionPortrait(ch: String, color: Int): Anim {
+        val original=heroArt6x[ch] ?: return art(ch,color)
+        if(color==0) return original
+        val key="$ch:$color"
+        tintedHeroArt.get(key)?.let { return it }
+        val src=original.bitmap
+        val px=IntArray(src.width*src.height)
+        src.getPixels(px,0,src.width,0,0,src.width,src.height)
+        val pal=playerPalettes[color]
+        for(i in px.indices) px[i]=HeroMenuPalette.tint(px[i],pal)
+        val bitmap=Bitmap.createBitmap(px,src.width,src.height,Bitmap.Config.ARGB_8888)
+        return Anim(bitmap,original.w,original.h,original.frames,original.ax,original.ay)
+            .also{tintedHeroArt.put(key,it)}
+    }
     fun death(color: Int) = tinted("death", color)
 
     fun level(i: Int) = Level.load(am, i, previewRedesign)

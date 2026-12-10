@@ -623,6 +623,29 @@ def check_engraved_type():
     print(f"PASS {count} packed 4× glyph slots preserve stock logical silhouettes, with antialiased edges")
 
 
+
+def check_hero_portraits():
+    directory = ASSETS / "menu" / "hero-hd"
+    names = {"worker", "girl", "fatman", "skater"}
+    require({p.stem for p in directory.glob("*.png")} == names, "Incomplete hero selection artwork")
+    decoded = 0
+    for name in sorted(names):
+        source = ASSETS / "anim" / f"art_{name}_idx.png"
+        output = directory / f"{name}.png"
+        w,h = png_size(source)
+        require(png_size(output) == (6*w,6*h), f"{name}: invalid HD logical extent")
+        decoded += 6*w*6*h*4
+        stock = png_rgba_rows(source)
+        art = png_rgba_rows(output)
+        for y in range(h):
+            for x in range(w):
+                original = stock[y][x*4+3] >= 128
+                measured = sum(sum(art[y*6+dy][x*24+3:(x+1)*24:4]) for dy in range(6)) >= 36*128
+                require(original == measured, f"{name}: silhouette drift at {x},{y}")
+    require(decoded < 2*1024*1024, "Hero portraits exceed decoded base asset budget")
+    print("PASS four 6× menu hero portraits, exact stock contours and a sub-2 MiB base memory budget")
+
+
 def check_sounds():
     sounds = ASSETS / "sounds"
     required = {
@@ -655,3 +678,4 @@ if __name__ == "__main__":
     check_sounds()
     check_title_art()
     check_engraved_type()
+    check_hero_portraits()
