@@ -2,6 +2,7 @@ package it.pryder.explodearena
 fun obj(k:Int,x:Int,y:Int,key:Int=0,exit:Boolean=false,id:Int=0)=Obj(k,x*16+8,y*16+8,key,exit,id)
 fun main(args: Array<String>){
  checkArenaLights()
+ checkPaintedCostumes()
  val foot=SpriteFootprint.fromAlpha(16,24) { x,y -> x in 6..9 && y in 15..21 }
  check(foot!=null && foot.x==8f && foot.y in 21.5f..22f && foot.radius in 2.5f..3f)
  val shifted=SpriteFootprint.fromAlpha(16,24) { x,y -> x in 8..11 && y in 14..19 || x==15 && y==23 }

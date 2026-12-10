@@ -352,13 +352,61 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     private val faithfulWorker by lazy { loadFaithfulActor("faithful-worker", "worker", "original_1") }
     private val faithfulSkater by lazy { loadFaithfulActor("faithful-skater", "skater", "original_18") }
 
+    private var paintedCostumeHero: String? = null
+    private var paintedCostumeColor = -1
+    private var paintedCostume = emptyMap<String,Anim>()
+
+    private fun recolorPaint(name: String, art: Anim, color: Int): Anim? {
+        val density = 8
+        val indexWidth = art.w * art.frames
+        val indexHeight = art.h
+        val path = "anim/${name}_idx.png"
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true; inScaled = false }
+            am.open(path).use { BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outMimeType != "image/png" || bounds.outWidth != indexWidth ||
+                bounds.outHeight != indexHeight) return null
+            val idx = am.open(path).use { BitmapFactory.decodeStream(it, null,
+                BitmapFactory.Options().apply { inScaled = false; inPremultiplied = false }) } ?: return null
+            val indices = IntArray(indexWidth*indexHeight)
+            try { idx.getPixels(indices,0,indexWidth,0,0,indexWidth,indexHeight) }
+            finally { idx.recycle() }
+            val src = art.bitmap
+            val px = IntArray(src.width*src.height)
+            src.getPixels(px,0,src.width,0,0,src.width,src.height)
+            PaintedCostume.apply(px,indices,art.w,art.h,art.frames,density,playerPalettes[0],playerPalettes[color])
+            val bmp = Bitmap.createBitmap(px,src.width,src.height,Bitmap.Config.ARGB_8888)
+            Anim(bmp,art.w,art.h,art.frames,art.ax,art.ay)
+        } catch (_: java.io.IOException) { null }
+    }
+
     private fun faithfulPlayerArt(level: Level, mode: Mode, fighter: Fighter, asset: String): Anim? {
-        if (!usesFaithfulStageOne(level, mode) || fighter.color != 0) return null
-        return when (fighter.character) {
-            "worker" -> faithfulWorker[asset]
-            "skater" -> faithfulSkater[asset]
-            else -> null
+        if (!usesFaithfulStageOne(level, mode) || fighter.color !in playerPalettes.indices) return null
+        val base = when (fighter.character) {
+            "worker" -> faithfulWorker
+            "skater" -> faithfulSkater
+            else -> return null
         }
+        if (fighter.color == 0) return base[asset]
+        if (asset !in base) return null
+        // Adventure has one human. Keep a single alternate costume pack,
+        // produced on first access, with no persistent duplicate texture sheets.
+        if (fighter.character != paintedCostumeHero || fighter.color != paintedCostumeColor) {
+            val built = linkedMapOf<String, Anim>()
+            for ((name, art) in base) {
+                val colored = recolorPaint(name,art,fighter.color)
+                if (colored == null) {
+                    built.values.forEach { it.bitmap.recycle() }
+                    built.clear()
+                    break
+                }
+                built[name] = colored
+            }
+            paintedCostume = built
+            paintedCostumeHero = fighter.character
+            paintedCostumeColor = fighter.color
+        }
+        return paintedCostume[asset]
     }
 
     internal fun stageEnemyMovement(level: Level, mode: Mode, alien: Alien, asset: String): Anim {
@@ -393,7 +441,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     }
 
     // Frame zero is the same standing pose used by the original status portrait.
-    // Keep other palettes and heroes without this pack on their exact original sprites.
+    // Use the same painted costume in the HUD as on the arena floor.
     internal fun stageStatusPortrait(g: Game): Anim {
         val hero = g.human
         return faithfulPlayerArt(g.level, g.mode, hero, hero.character)
