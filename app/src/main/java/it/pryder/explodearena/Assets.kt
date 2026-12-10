@@ -71,31 +71,34 @@ class Assets(context: Context) {
     /** Keep the stage-specific treatment out of the shared animation cache. */
     internal fun stageAnim(level: Level, name: String): Anim {
         if (level.index != 0 || level.sourceSha256 != ArenaBrickArt.STAGE_SHA ||
-            name !in stageOneSprites) return anim(name)
+            name !in stageOneSprites && name !in stageOneEffects) return anim(name)
         return cache.getOrPut("arcade01:$name") {
-            loadAnim(name, name, "anim/hd/arcade01/$name.png")
+            loadAnim(name, name, "anim/hd/arcade01/$name.png", if (name in stageOneEffects) 4 else 8)
         }
     }
 
     private val stageOneSprites = setOf("door_h", "door_v", "key")
 
-    private fun loadAnim(name: String, metaKey: String, hdPath: String?): Anim {
+    private val stageOneEffects = setOf("flame_center", "flame_up", "flame_v", "flame_down",
+        "flame_left", "flame_h", "flame_right", "brick_smoke")
+
+    private fun loadAnim(name: String, metaKey: String, hdPath: String?, density: Int = 8): Anim {
         val m = meta.getJSONObject(metaKey)
         val strip = SpriteStrip(m.getInt("w"), m.getInt("h"), m.getInt("frames"))
-        val replacement = hdPath?.let { hdStrip(it, strip) }
+        val replacement = hdPath?.let { hdStrip(it, strip, density) }
         val bmp = replacement ?: am.open("anim/$name.png").use { BitmapFactory.decodeStream(it) }
         return Anim(bmp, strip.width, strip.height, strip.frames, m.getInt("ax"), m.getInt("ay"))
     }
 
     // Check dimensions and format before decoding and keep the original strip as a fallback.
-    private fun hdStrip(path: String, strip: SpriteStrip): Bitmap? = try {
+    private fun hdStrip(path: String, strip: SpriteStrip, density: Int): Bitmap? = try {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true; inScaled = false }
         am.open(path).use { BitmapFactory.decodeStream(it, null, bounds) }
-        if (bounds.outMimeType != "image/png" || strip.density(bounds.outWidth, bounds.outHeight) != 8) null
+        if (bounds.outMimeType != "image/png" || strip.density(bounds.outWidth, bounds.outHeight) != density) null
         else am.open(path).use {
             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false })
         }?.let { bmp ->
-            if (bmp.hasAlpha() && strip.density(bmp.width, bmp.height) == 8) bmp
+            if (bmp.hasAlpha() && strip.density(bmp.width, bmp.height) == density) bmp
             else { bmp.recycle(); null }
         }
     } catch (_: java.io.IOException) { null }

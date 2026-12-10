@@ -47,3 +47,21 @@ The sprites keep the original resource identities and metadata:
 This is a render substitution only. Directions, pickup eligibility, opening
 time and blocking behavior still come from the original port's Game rules.
 The other stages are unmodified.
+
+## Explosion and brick dust
+
+Stage 1's seven flame shapes (center, two through-strands, four end caps)
+now use newly illustrated ignition, golden peak, ember and smoke poses.
+Brick collapse has its own authored sand/ash billows and fragments. The
+poses are packed into the existing 14-frame flames and 20-frame brick
+smoke strips, using each stock frame's logical envelope and anchor.
+Pose assembly interpolates premultiplied alpha to retain clear, continuous
+edges as the flames spread and fade; it does not draw art from the stock
+pixels. No baked floor rectangle, dynamic lighting, or gameplay zone change.
+
+These effects use 4× sheets (64 × 64 fire frames; 128 × 128 brick dust
+frames). The widest strip is 2560 px, and the eight decoded textures
+total less than 3 MiB at RGBA8. The original animated flash/shockwave,
+bomb timing, cell coverage, brick destruction, scoring, and other stages
+are not modified. The same level hash and missing-asset fallback protect
+the original effect behavior.

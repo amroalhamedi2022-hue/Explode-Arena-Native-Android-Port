@@ -139,18 +139,22 @@ def check_animation_strips():
     arcade = anim / "hd" / "arcade01"
     contracts = {"door_h": (24, 24, 3, 12, 12), "door_v": (24, 24, 3, 12, 12),
                  "key": (16, 16, 6, 8, 8)}
-    require({p.name for p in arcade.iterdir()} == {f"{name}.png" for name in contracts},
+    fx = {f"flame_{n}": (16, 16, 14, 8, 8)
+          for n in ("center", "h", "v", "right", "left", "up", "down")}
+    fx["brick_smoke"] = (32, 32, 20, 16, 16)
+    require({p.name for p in arcade.iterdir()} == {f"{name}.png" for name in contracts | fx},
             "Missing or unregistered stage 1 object artwork")
-    for name, contract in contracts.items():
+    for name, contract in (contracts | fx).items():
         w, h, count, ax, ay = contract
         m = meta[name]
         require(tuple(m[k] for k in ("w", "h", "frames", "ax", "ay")) == contract,
                 f"{name}: original geometry/anchor changed")
         candidate = arcade / f"{name}.png"
-        require(png_size(candidate) == (w*count*8, h*8), f"{name}: incorrect 8× strip layout")
+        density = 4 if name in fx else 8
+        require(png_size(candidate) == (w*count*density, h*density), f"{name}: incorrect HD strip layout")
         with candidate.open("rb") as image:
             require(image.read(26)[25:26] == bytes([6]), f"{name}: expected RGBA PNG")
-    print("PASS stage 1 object artwork: both three-frame gates and six-frame key, 8× RGBA")
+    print("PASS stage 1 artwork: two 8× gates, 8× key and eight 4× effects; original frame contracts")
     print(f"PASS {len(files)} bundled animation strips: dimensions, pivots, and required assets")
 
 

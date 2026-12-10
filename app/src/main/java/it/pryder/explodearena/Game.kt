@@ -477,12 +477,12 @@ class Game(
         alpha = 255
         xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
     }
-    private val smoke = assets.anim("brick_smoke")
+    private val smoke = assets.stageAnim(level, "brick_smoke")
     private val puff = assets.anim("puff")
     private val respawn = assets.anim("respawn")
     private val ctfReappear = assets.anim("ctf_reappear")
     private val flameAnims = listOf("flame_center", "flame_up", "flame_v", "flame_down", "flame_left", "flame_h", "flame_right")
-        .associateWith { assets.anim(it) }
+        .associateWith { assets.stageAnim(level, it) }
     private val doorH = assets.stageAnim(level, "door_h")
     private val doorV = assets.stageAnim(level, "door_v")
     private val keyAnim = assets.stageAnim(level, "key")
