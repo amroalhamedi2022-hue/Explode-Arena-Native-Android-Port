@@ -73,8 +73,40 @@ def check_levels():
                     f"{candidate.name}: invalid map raster dimensions")
             with candidate.open("rb") as image:
                 require(image.read(26)[25:26] == bytes([2]), f"{candidate.name}: expected opaque RGB PNG")
+        stage01 = hd / "lvl000"
+        if stage01.is_dir():
+            check_stage01_bricks(stage01)
+            assets.remove(stage01)
         require(not assets, f"Unregistered HD maps: {sorted(p.name for p in assets)}")
 
+
+
+def check_stage01_bricks(folder):
+    path = folder / "brick-0751-0752-0766-0767.png"
+    require(set(folder.iterdir()) == {path}, "Unregistered stage 1 brick art")
+    raw = (ASSETS / "levels/lvl000.json").read_bytes()
+    kernel = (ROOT / "app/src/main/java/it/pryder/explodearena/ArenaBrickArt.kt").read_text()
+    require(f'STAGE_SHA = "{hashlib.sha256(raw).hexdigest()}"' in kernel,
+            "Stage 1 brick art was pinned to a different map")
+    data = json.loads(raw)
+    require(data["brickLayers"] == [6], "Stage 1 destructible layer moved")
+    layer = data["layers"][6]
+    require((layer["x"], layer["y"]) == (0, 0), "Stage 1 destructible layer offset changed")
+    replaced, expected = set(), set()
+    for i, cell in enumerate(data["grid"]):
+        cx, cy = i % data["gridW"], i // data["gridW"]
+        tiles = tuple(layer["tiles"][(2*cy+dy)*layer["w"] + 2*cx+dx]
+                      for dy in (0, 1) for dx in (0, 1))
+        if tiles == (751, 752, 766, 767):
+            replaced.add((cx, cy))
+        if cell == 2:
+            expected.add((cx, cy))
+    require(replaced == expected and len(replaced) == 42,
+            "HD sprite would paint a wrong cell or miss an original breakable block")
+    require(png_size(path) == (128, 128), "HD brick must be 8× a 16 px cell")
+    with path.open("rb") as image:
+        require(image.read(26)[25:26] == bytes([6]), "HD brick must be RGBA")
+    print("PASS stage 1 brick sprite: 42 exact original matches, stage binding, 8× RGBA")
 
 
 def check_animation_strips():

@@ -61,6 +61,8 @@ class Level(
     val bonusChance: Int = 59,
     internal val sourceSha256: String? = null,
 ) {
+    private var brickArt: ArenaBrickArt? = null
+
     fun cell(cx: Int, cy: Int): Int =
         if (cx in 0 until gridW && cy in 0 until gridH) grid[cy * gridW + cx] else WALL
 
@@ -86,6 +88,7 @@ class Level(
 
     /** Disegna un blocco distruttibile (2x2 tile) se la cella lo contiene ancora. */
     fun drawBrick(c: Canvas, tileSet: TileSet, cx: Int, cy: Int, paint: Paint) {
+        if (brickArt?.draw(c, cx, cy, paint) == true) return
         for (li in brickLayers) {
             val l = layers[li]
             for (dy in 0..1) for (dx in 0..1) {
@@ -125,7 +128,9 @@ class Level(
             val bricks = (0 until bl.length()).map { bl.getInt(it) }.toSet()
             return Level(index, json.getInt("width"), json.getInt("height"), layers, objects,
                 json.getInt("gridW"), json.getInt("gridH"), grid, bricks, json.optInt("music", 0), json.optInt("bonusChance", 59),
-                ArenaRasterSpec.fingerprint(bytes))
+                ArenaRasterSpec.fingerprint(bytes)).apply {
+                brickArt = ArenaBrickArt.load(assets, this, brickLayers)
+            }
         }
 
         fun count(assets: AssetManager): Int = assets.list("levels")?.count(ArenaRasterSpec::isLevelFilename) ?: 0
