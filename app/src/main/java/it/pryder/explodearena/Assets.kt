@@ -139,22 +139,49 @@ class Assets(context: Context) {
         val sources = listOf("worker", "original_1")
         val art = LinkedHashMap<String, Anim>()
         for (name in sources) {
-            val m = meta.getJSONObject(name)
-            val strip = SpriteStrip(m.getInt("w"), m.getInt("h"), m.getInt("frames"))
-            val replacement = hdStrip("anim/hd/arcade01/worker/$name.png", strip, 6)
+            val replacement = authoredActor(name, "worker/$name")
             if (replacement == null) {
                 art.values.forEach { it.bitmap.recycle() }
                 return@lazy emptyMap()
             }
-            art[name] = Anim(replacement, strip.width, strip.height, strip.frames, m.getInt("ax"), m.getInt("ay"))
+            art[name] = replacement
         }
         art
     }
 
+    private fun isFirstArcade(level: Level, mode: Mode): Boolean =
+        mode == Mode.ADVENTURE && level.index == 0 && level.sourceSha256 == ArenaBrickArt.STAGE_SHA
+
+    private fun isDefaultWorker(fighter: Fighter): Boolean =
+        fighter.character == "worker" && fighter.color == 0
+
+    private fun authoredActor(name: String, path: String): Anim? {
+        val m = meta.getJSONObject(name)
+        val strip = SpriteStrip(m.getInt("w"), m.getInt("h"), m.getInt("frames"))
+        val bmp = hdStrip("anim/hd/arcade01/$path.png", strip, 6) ?: return null
+        return Anim(bmp, strip.width, strip.height, strip.frames, m.getInt("ax"), m.getInt("ay"))
+    }
+
+    private val stageOneCrawler by lazy { authoredActor("enemy_4", "actors/enemy_4") }
+    private val stageOneWorkerDeath by lazy { authoredActor("death", "worker/death") }
+
+    internal fun stageEnemyMovement(level: Level, mode: Mode, alien: Alien, asset: String): Anim {
+        if (isFirstArcade(level, mode) && alien.creatureType == 4 && alien.creatureVariant == 1 && asset == "enemy_4") {
+            stageOneCrawler?.let { return it }
+        }
+        return enemyAnim(asset)
+    }
+
     internal fun fighterMovement(level: Level, mode: Mode, fighter: Fighter, asset: String): Anim {
-        if (mode == Mode.ADVENTURE && level.index == 0 && level.sourceSha256 == ArenaBrickArt.STAGE_SHA &&
-            fighter.character == "worker" && fighter.color == 0 && (asset == "worker" || asset == "original_1")) {
+        if (isFirstArcade(level, mode) && isDefaultWorker(fighter) && (asset == "worker" || asset == "original_1")) {
             stageOneWorkerMotion[asset]?.let { return it }
+        }
+        return tinted(asset, fighter.color)
+    }
+
+    internal fun fighterDeath(level: Level, mode: Mode, fighter: Fighter, asset: String): Anim {
+        if (isFirstArcade(level, mode) && isDefaultWorker(fighter) && asset == "death" && stageOneWorkerMotion.isNotEmpty()) {
+            stageOneWorkerDeath?.let { return it }
         }
         return tinted(asset, fighter.color)
     }

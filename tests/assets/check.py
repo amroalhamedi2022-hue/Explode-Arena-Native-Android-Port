@@ -142,7 +142,7 @@ def check_animation_strips():
     fx = {f"flame_{n}": (16, 16, 14, 8, 8)
           for n in ("center", "h", "v", "right", "left", "up", "down")}
     fx["brick_smoke"] = (32, 32, 20, 16, 16)
-    require({p.name for p in arcade.iterdir()} == ({f"{name}.png" for name in contracts | fx} | {"worker"}),
+    require({p.name for p in arcade.iterdir()} == ({f"{name}.png" for name in contracts | fx} | {"worker", "actors"}),
             "Missing or unregistered stage 1 object artwork")
     for name, contract in (contracts | fx).items():
         w, h, count, ax, ay = contract
@@ -156,7 +156,7 @@ def check_animation_strips():
             require(image.read(26)[25:26] == bytes([6]), f"{name}: expected RGBA PNG")
     print("PASS stage 1 artwork: two 8× gates, 8× key and eight 4× effects; original frame contracts")
     hero = arcade / "worker"
-    require({p.name for p in hero.iterdir()} == {"worker.png", "original_1.png"},
+    require({p.name for p in hero.iterdir()} == {"worker.png", "original_1.png", "death.png"},
             "Expected complete 6× idle and walk artwork for the default Stage 1 worker")
     for name in ("worker", "original_1"):
         m = meta[name]
@@ -167,6 +167,24 @@ def check_animation_strips():
         with path.open("rb") as image:
             require(image.read(26)[25:26] == bytes([6]), f"{name}: expected RGBA PNG")
     print("PASS Stage 1 worker: original 32 idle and 32 walk frames, 6× RGBA, unchanged pivot")
+    actors = arcade / "actors"
+    require({p.name for p in actors.iterdir()} == {"enemy_4.png"}, "Unregistered Stage 1 creature artwork")
+    objects = json.loads((ASSETS / "levels/lvl000.json").read_text())["objects"]
+    creatures = [(o["enemyType"], o["enemyVariant"]) for o in objects if o["kind"] == 66]
+    require(creatures == [(4, 1)] * 4, "Stage 1 creature roster changed")
+    for name, path, contract in (
+        ("death", hero / "death.png", (16, 24, 11, 8, 12)),
+        ("enemy_4", actors / "enemy_4.png", (16, 16, 32, 8, 8)),
+    ):
+        m = meta[name]
+        require(tuple(m[k] for k in ("w", "h", "frames", "ax", "ay")) == contract,
+                f"{name}: original geometry or ordering changed")
+        w, h, count, _, _ = contract
+        require(png_size(path) == (w*count*6, h*6), f"{name}: invalid HD frame dimensions")
+        with path.open("rb") as image:
+            require(image.read(26)[25:26] == bytes([6]), f"{name}: expected RGBA PNG")
+    print("PASS Stage 1 creature roster, 32 crawler frames and 11 worker knockout frames")
+
     print(f"PASS {len(files)} bundled animation strips: dimensions, pivots, and required assets")
 
 

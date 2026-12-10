@@ -1433,14 +1433,14 @@ class Game(
         for (w in drawables) {
             if (w is Alien) {
                 val clip = OriginalCharacterMotion.enemyMovement(w.creatureType, w.dir, w.visualMoving)
-                assets.enemyAnim(clip.asset).draw(c, clip.at(w.visualT), w.x, w.y - OriginalCharacterMotion.enemyYOffset(w.creatureType), p)
+                assets.stageEnemyMovement(level, mode, w, clip.asset).draw(c, clip.at(w.visualT), w.x, w.y - OriginalCharacterMotion.enemyYOffset(w.creatureType), p)
             } else if (w is Fighter) {
                 if (!w.alive) {
                     if (ctf && w.reappearT >= 0f) {
                         ctfReappear.draw(c, (w.reappearT * Original.TICKS_PER_SECOND / 2).toInt().coerceAtMost(8), w.x, w.y - 5f, p)
                     } else if (w.dyingT >= 0f) {
                         val clip = OriginalCharacterMotion.death(w.character)
-                        assets.tintedAnim(clip.asset, w.color).draw(c, clip.at(w.dyingT, false), w.x, w.spriteY, p)
+                        assets.fighterDeath(level, mode, w, clip.asset).draw(c, clip.at(w.dyingT, false), w.x, w.spriteY, p)
                     }
                     continue
                 }

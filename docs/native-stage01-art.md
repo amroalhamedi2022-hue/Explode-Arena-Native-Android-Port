@@ -107,3 +107,24 @@ Other costumes, color variants, maps, menus and the death clip remain stock.
 Verification: `python3 tests/assets/check.py` checks both strip contracts.
 Game simulation and original frame-command timing are unchanged; neither
 palette selection nor gameplay sprites in other modes are affected.
+
+## Live crawlers and the worker knockout
+
+Stage 1 contains four objects of type 66, all creature record 4,
+palette variant 1. Its four-direction locomotion is newly drawn against
+the shipped green inchworm reference (legacy `worm.png` fallback).
+The art is registered to `enemy_4` (original animation resource 19),
+not substituted globally for either `worm` or another creature.
+The 32 authored frames preserve the 16 × 16 envelope, (8, 8) pivot,
+rendered Y offset, and normal pathing and gait timing.
+
+For the default red/teal worker, `worker/death.png` replaces the shared
+palette-indexed `death` clip only when the new worker motion pack is
+active. It retains the 11-frame sequence and (8, 12) pivot. The figure
+recoils and disintegrates into a low charcoal pile instead of displaying a
+flat black silhouette. Knockout detection, loss of a life, invulnerability,
+respawn and sound are unchanged. The enemy knockouts still use the existing
+effects; the worker knockout does not affect other costumes or modes.
+
+Both atlases are 6× transparent sprites. Their decoded footprints total
+`1,787,904` bytes. Missing or malformed HD files fall back to stock.
