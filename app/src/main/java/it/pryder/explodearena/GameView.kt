@@ -732,7 +732,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             if (modernArt == null) drawControls(c, g)
             else {
                 modernArt.controls(c, touchControls, joystick, g.human.alive, gameplayBomb, t)
-                drawDetonate(g)
+                drawDetonate(c, g, modernArt)
             }
         }
         if (g.finished) drawResult(c, g)
@@ -1005,16 +1005,17 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         gameplayBomb.drawIn(c, (t * 3).toInt(),
             Rect((bombX - s / 2).toInt(), (bombY - s / 2).toInt(),
                 (bombX + s / 2).toInt(), (bombY + s / 2).toInt()), pixel)
-        drawDetonate(g)
+        drawDetonate(c, g)
     }
 
-    private fun drawDetonate(g: Game) {
+    private fun drawDetonate(c: Canvas, g: Game, skin: ArcadeHudArt? = null) {
         if (g.human.alive && g.human.remote) {
             val (_, bombY, bombR) = touchControls.bomb
             val left = width * .49f; val right = width * .72f
             val top = (bombY - bombR * 2.15f).coerceAtLeast(gameH + height * .08f)
             val bottom = top + bombR * .85f
-            addButton(left, top, right, bottom, "DETONATE", Color.rgb(128, 55, 24)) {
+            skin?.detonate(c, HudBox(left, top, right, bottom))
+            addButton(left, top, right, bottom, if (skin == null) "DETONATE" else "", Color.rgb(128, 55, 24)) {
                 g.human.wantDetonate = true
             }
         }

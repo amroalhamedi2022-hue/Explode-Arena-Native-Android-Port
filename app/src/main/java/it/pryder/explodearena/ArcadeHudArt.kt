@@ -70,9 +70,15 @@ internal class ArcadeHudArt private constructor(
         capsule(c, m.range, "RANGE ${h.range}")
         capsule(c, m.speed, "SPEED ${if (h.speed > Original.BASE_SPEED) 2 else 1}")
         if (!g.roundConcluded) {
-            panel(c, m.menu, Color.rgb(79, 62, 41))
-            fitted(c, "PAUSE", m.menu, m.menu.centerY + m.menu.height * .13f, m.menu.height * .36f, cream)
+            panel(c, m.menu, if (g.paused) Color.rgb(45, 39, 32) else Color.rgb(79, 62, 41))
+            fitted(c, if (g.paused) "PAUSED" else "PAUSE", m.menu,
+                m.menu.centerY + m.menu.height * .13f, m.menu.height * .36f, if (g.paused) muted else cream)
         }
+    }
+
+    fun detonate(c: Canvas, box: HudBox) {
+        panel(c, box, Color.rgb(112, 66, 36))
+        fitted(c, "DETONATE", box, box.centerY + box.height * .13f, box.height * .32f, cream)
     }
 
     fun pause(c: Canvas, width: Float, arenaHeight: Float): ArcadePauseLayout {
