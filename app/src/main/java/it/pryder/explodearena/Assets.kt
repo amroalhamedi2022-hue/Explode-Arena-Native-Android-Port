@@ -23,6 +23,20 @@ class Anim(val bitmap: Bitmap, val w: Int, val h: Int, val frames: Int, val ax: 
     private val density = requireNotNull(strip.density(bitmap.width, bitmap.height)) { "Invalid sprite dimensions" }
     private val upscaledPaint by lazy { Paint() }
 
+    // Sample each living atlas once, at the exact original pixel centers,
+    // independent of HD density. Transparent padding never becomes a foot.
+    private val footprints by lazy {
+        Array(frames) { frame ->
+            val frameLeft = frame * w * density
+            val sample = density / 2
+            SpriteFootprint.fromAlpha(w, h) { x, y ->
+                bitmap.getPixel(frameLeft+x*density+sample, y*density+sample) ushr 24 >= 128
+            }
+        }
+    }
+
+    internal fun groundFootprint(frame: Int): SpriteFootprint? = footprints[strip.frame(frame)]
+
     private fun setSource(frame: Int) {
         val left = strip.frame(frame) * w * density
         src.set(left, 0, left + w * density, h * density)

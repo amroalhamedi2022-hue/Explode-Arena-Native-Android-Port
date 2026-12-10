@@ -1389,6 +1389,9 @@ class Game(
             else -> false
         }
 
+    private fun fighterVisible(f: Fighter): Boolean =
+        f.invulnerable <= 0f || (time * 10).toInt() % 2 != 0
+
     // ---------------- disegno ----------------
     fun draw(c: Canvas, p: Paint, lightingEnabled: Boolean = false) {
         background.draw(c, p)
@@ -1400,9 +1403,16 @@ class Game(
         light?.illuminate(c)
         if (light != null) {
             for (b in bombs) light.contact(c,b.x,b.y+5f,6.2f,2.5f)
-            for (a in aliens) if (a.alive) light.contact(c,a.x,a.y+1.5f,5.0f,2.2f)
-            for (f in fighters) if (f.alive && !f.out &&
-                (f.invulnerable<=0f || ((time*10).toInt()%2!=0))) light.contact(c,f.x,f.y+4f,5.2f,2.2f)
+            for (a in aliens) if (a.alive) {
+                val clip = OriginalCharacterMotion.enemyMovement(a.creatureType, a.dir, a.visualMoving)
+                light.actorContact(c,assets.stageEnemyMovement(level,mode,a,clip.asset),clip.at(a.visualT),
+                    a.x,a.y-OriginalCharacterMotion.enemyYOffset(a.creatureType),a.y+1.5f,5f)
+            }
+            for (f in fighters) if (f.alive && !f.out && fighterVisible(f)) {
+                val clip = OriginalCharacterMotion.movement(f.character, f.dir, f.visualMoving)
+                light.actorContact(c,assets.fighterMovement(level,mode,f,clip.asset),clip.at(f.visualT),
+                    f.x,f.spriteY,f.y+4f,5.2f)
+            }
             for (b in bonuses) if (b.hidden <= 0f) light.contact(c,b.cx*16+8f,b.cy*16+12f,4.9f,2.1f)
             for (k in keyItems) if (!k.taken && level.cell(k.cx,k.cy)!=Level.BRICK)
                 light.contact(c,k.cx*16+8f,k.cy*16+12f,4.4f,1.9f)
@@ -1460,7 +1470,7 @@ class Game(
                     }
                     continue
                 }
-                if (w.invulnerable <= 0f || ((time * 10).toInt() % 2 != 0)) {
+                if (fighterVisible(w)) {
                     val clip = OriginalCharacterMotion.movement(w.character, w.dir, w.visualMoving)
                     assets.fighterMovement(level, mode, w, clip.asset).draw(c, clip.at(w.visualT), w.x, w.spriteY, light?.material(p,w.x,w.y) ?: p)
                 }

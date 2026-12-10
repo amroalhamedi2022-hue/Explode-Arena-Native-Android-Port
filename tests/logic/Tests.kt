@@ -2,6 +2,12 @@ package it.pryder.explodearena
 fun obj(k:Int,x:Int,y:Int,key:Int=0,exit:Boolean=false,id:Int=0)=Obj(k,x*16+8,y*16+8,key,exit,id)
 fun main(args: Array<String>){
  checkArenaLights()
+ val foot=SpriteFootprint.fromAlpha(16,24) { x,y -> x in 6..9 && y in 15..21 }
+ check(foot!=null && foot.x==8f && foot.y in 21.5f..22f && foot.radius in 2.5f..3f)
+ val shifted=SpriteFootprint.fromAlpha(16,24) { x,y -> x in 8..11 && y in 14..19 || x==15 && y==23 }
+ check(shifted!=null && shifted.x==10f && shifted.y in 19.5f..20f)
+ check(SpriteFootprint.fromAlpha(16,24){ _,y -> y<4 }==null)
+ println("PASS living sprite contact follows padded silhouette without a stray pixel or empty-foot shadow")
  checkGatePresentation()
  val g=Game(Assets(Level(listOf(obj(63,2,2),obj(69,3,2,1,true)))),Mode.ADVENTURE,0,"worker",0)
  g.human.range=4; g.placeBomb(g.human); g.bombs.single().timer=0f; g.update(.01f)

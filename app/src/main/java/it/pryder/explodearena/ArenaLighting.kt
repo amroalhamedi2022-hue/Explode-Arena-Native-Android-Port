@@ -36,6 +36,20 @@ internal class ArenaLighting(private val level: Level) {
             }
         }
     }
+    private val actorReceiver = Path()
+    private fun updateActorReceiver() {
+        actorReceiver.rewind()
+        for (y in 0 until level.gridH) {
+            var x = 0
+            while (x < level.gridW) {
+                if (blocked(x, y)) { x++; continue }
+                val start = x
+                while (x < level.gridW && !blocked(x, y)) x++
+                actorReceiver.addRect(start*16f, y*16f, x*16f, (y+1)*16f, Path.Direction.CW)
+            }
+        }
+    }
+
     private val filtered = Paint(Paint.FILTER_BITMAP_FLAG)
     private val litPaint = Paint()
     private val materialGrades = Array(9) { step ->
@@ -62,7 +76,10 @@ internal class ArenaLighting(private val level: Level) {
         for (door in g.doors) if (!door.open && door.cx in 0 until level.gridW && door.cy in 0 until level.gridH)
             nextOccluders[door.cy*level.gridW+door.cx]=true
         val changed = !ambientValid || !occluders.contentEquals(nextOccluders)
-        if (changed) nextOccluders.copyInto(occluders)
+        if (changed) {
+            nextOccluders.copyInto(occluders)
+            updateActorReceiver()
+        }
         if (!ambientValid) {
             field.shadows(ambientPixels,::wallAt)
             ambient.setPixels(ambientPixels,0,field.width,0,0,field.width,field.height)
@@ -143,6 +160,24 @@ internal class ArenaLighting(private val level: Level) {
         litPaint.set(p)
         litPaint.colorFilter = materialGrades[step]
         return litPaint
+    }
+
+    fun actorContact(c: Canvas, art: Anim, frame: Int, spriteX: Float, spriteY: Float,
+                     fallbackY: Float, fallbackRx: Float) {
+        c.save()
+        c.clipPath(actorReceiver)
+        val foot = art.groundFootprint(frame)
+        if (foot == null) {
+            contact(c, spriteX, fallbackY, fallbackRx, 2.2f)
+        } else {
+            // Snap to the sprite's actual destination before projecting; using
+            // the unsnapped mover position can detach the boot by one pixel.
+            val x = (spriteX - art.ax).toInt() + foot.x
+            val y = (spriteY - art.ay).toInt() + foot.y
+            val ry = (foot.radius * .38f).coerceIn(1.45f, 2.25f)
+            contact(c, x, y, foot.radius, ry)
+        }
+        c.restore()
     }
 
     fun contact(c: Canvas, x: Float, y: Float, rx: Float, ry: Float) {

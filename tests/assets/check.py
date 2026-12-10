@@ -729,7 +729,43 @@ def check_faithful_touch_cap():
     print("PASS Stage 1 thumb cap: bounded single RGBA texture, clean alpha and restrained matte response")
 
 
+def check_stage01_actor_footprints():
+    anim = ASSETS / "anim"
+    meta = json.loads((anim / "meta.json").read_text())
+    root = anim / "hd/arcade01"
+    fixtures = (
+        ("worker", "faithful-worker/worker.png", 8, 11),
+        ("original_1", "faithful-worker/original_1.png", 8, 11),
+        ("enemy_4", "faithful-effects/crawler.png", 3, 7),
+    )
+    total = 0
+    for key, asset, min_y, max_y in fixtures:
+        w, h, n, ax, ay = [meta[key][f] for f in ("w", "h", "frames", "ax", "ay")]
+        rows = png_rgba_rows(root / asset)
+        for f in range(n):
+            def row(y):
+                return {x for x in range(w) if rows[y * 8 + 4][((f * w + x) * 8 + 4) * 4 + 3] >= 128}
+
+            for y in range(h - 1, h // 2 - 1, -1):
+                lower = row(y)
+                upper = row(y - 1)
+                span = lower | upper
+                supported = len(lower) > 1 or any(abs(x - u) <= 1 for x in lower for u in upper)
+                if not lower or not supported or len(span) < 2:
+                    continue
+                require(min_y <= y - ay <= max_y, f"{key} pose {f}: contact off its feet")
+                center = (min(span) + max(span) + 1) * .5 - ax
+                require(abs(center) <= 6, f"{key} pose {f}: contact outside its body")
+                break
+            else:
+                raise ValueError(f"{key} pose {f}: no supported contact")
+            total += 1
+    require(total == 96, "Unexpected number of Stage 1 living poses")
+    print("PASS 96 worker walk/idle and crawler poses have supported in-bounds contact")
+
+
 if __name__ == "__main__":
+    check_stage01_actor_footprints()
     check_faithful_touch_cap()
     check_levels()
     check_animation_strips()
