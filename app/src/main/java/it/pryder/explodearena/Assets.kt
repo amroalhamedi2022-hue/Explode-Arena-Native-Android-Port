@@ -73,6 +73,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         if (level.index != 0 || level.sourceSha256 != ArenaBrickArt.STAGE_SHA) return anim(name)
         if (!previewRedesign) {
             if (name in faithfulFlameNames) return faithfulFlames[name] ?: anim(name)
+            if (name == "brick_smoke") return faithfulBrickDust ?: anim(name)
             return anim(name)
         }
         if (name !in stageOneSprites && name !in stageOneEffects) return anim(name)
@@ -254,7 +255,26 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
 
     private val stageOneCrawlerPuff by lazy { authoredStageStrip("puff", "deployed/crawler_puff") }
 
+    private val faithfulBrickDust by lazy { authoredStageStrip("brick_smoke", "faithful-effects/brick_smoke", density = 6) }
+
+    // Appearance only: retain the same verified movement clips and existing
+    // type-4 defeat cue. Missing either strip makes this pair fall back together.
+    private val faithfulCrawler by lazy {
+        val body = authoredStageStrip("enemy_4", "faithful-effects/crawler", density = 8)
+        val puff = authoredStageStrip("puff", "faithful-effects/puff", density = 8)
+        if (body != null && puff != null) mapOf("body" to body, "puff" to puff)
+        else {
+            body?.bitmap?.recycle()
+            puff?.bitmap?.recycle()
+            emptyMap()
+        }
+    }
+
+    private fun isStageCrawler(alien: Alien) = alien.creatureType == 4 && alien.creatureVariant == 1
+
     internal fun stageCreaturePuff(level: Level, mode: Mode, alien: Alien): Anim {
+        if (usesFaithfulStageOne(level, mode) && isStageCrawler(alien))
+            faithfulCrawler["puff"]?.let { return it }
         if (isFirstArcade(level, mode) && alien.creatureType == 4 && alien.creatureVariant == 1) {
             stageOneCrawlerPuff?.let { return it }
         }
@@ -285,6 +305,8 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
             faithfulWorker[asset] else null
 
     internal fun stageEnemyMovement(level: Level, mode: Mode, alien: Alien, asset: String): Anim {
+        if (usesFaithfulStageOne(level, mode) && isStageCrawler(alien) && asset == "enemy_4")
+            faithfulCrawler["body"]?.let { return it }
         if (isFirstArcade(level, mode) && alien.creatureType == 4 && alien.creatureVariant == 1 && asset == "enemy_4") {
             stageOneCrawler?.let { return it }
         }

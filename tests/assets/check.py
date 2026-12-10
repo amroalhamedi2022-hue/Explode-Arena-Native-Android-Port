@@ -213,7 +213,7 @@ def check_animation_strips():
     fx = {f"flame_{n}": (16, 16, 14, 8, 8)
           for n in ("center", "h", "v", "right", "left", "up", "down")}
     fx["brick_smoke"] = (32, 32, 20, 16, 16)
-    require({p.name for p in arcade.iterdir()} == ({f"{name}.png" for name in contracts | fx} | {"worker", "actors", "pickups", "deployed", "faithful-flame", "faithful-worker", "faithful-pickups", "faithful-doors"}),
+    require({p.name for p in arcade.iterdir()} == ({f"{name}.png" for name in contracts | fx} | {"worker", "actors", "pickups", "deployed", "faithful-flame", "faithful-worker", "faithful-pickups", "faithful-doors", "faithful-effects"}),
             "Missing or unregistered stage 1 object artwork")
     check_stage01_doors(anim, arcade, meta)
     for name, contract in (contracts | fx).items():
@@ -296,6 +296,7 @@ def check_animation_strips():
 
     check_faithful_flame(anim, arcade / "faithful-flame")
     check_faithful_worker(anim, arcade / "faithful-worker")
+    check_faithful_effects(anim, arcade / "faithful-effects", meta)
     print(f"PASS {len(files)} bundled animation strips: dimensions, pivots, and required assets")
 
 
@@ -373,6 +374,38 @@ def check_faithful_flame(anim, folder):
                     f"{name} frame {f} no longer matches stock RGB balance")
     print("PASS 98 faithful flame frames: exact stock logical silhouettes and same-phase RGB palette")
 
+
+
+def check_faithful_effects(anim, folder, meta):
+    cases = {"crawler": ("worm", "enemy_4", 8), "brick_smoke": ("brick_smoke", "brick_smoke", 6),
+             "puff": ("puff", "puff", 8)}
+    require({p.name for p in folder.iterdir()} == {n+".png" for n in cases}, "Effect family mismatch")
+    for name,(stock, key, scale) in cases.items():
+        require(meta[stock] == meta[key], f"{name}: original metadata mismatch")
+        d=meta[key]
+        w,h,n=d["w"],d["h"],d["frames"]
+        r=png_rgba_rows(anim/f"{stock}.png")
+        new=folder/f"{name}.png"
+        require(png_size(new)==(w*n*scale,h*scale), f"{name}: frame bounds drift")
+        a=png_rgba_rows(new)
+        for frame in range(n):
+            t=[[0,0,0],[0,0,0]]
+            k=0
+            for y in range(h):
+                for x in range(w):
+                    prev=(frame*w+x)*4
+                    curr=((frame*w+x)*scale+scale//2)*4
+                    b=r[y][prev+3]>=128
+                    row=a[y*scale+scale//2]
+                    require(b==(row[curr+3]>=128), f"{name} frame {frame}: shape changed")
+                    if b:
+                        for c in range(3):
+                            t[0][c]+=r[y][prev+c]
+                            t[1][c]+=row[curr+c]
+                        k+=1
+            if k:
+                require(max(abs(x-y)/k for x,y in zip(*t)) <= 5, f"{name} frame {frame}: palette drift")
+    print("PASS 65 faithful crawler, dust and knockout frames retain original anchors, silhouettes and palette")
 
 
 def check_faithful_worker(anim, folder):
