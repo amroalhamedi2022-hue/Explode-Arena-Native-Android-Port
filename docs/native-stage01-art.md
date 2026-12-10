@@ -56,8 +56,9 @@ Brick collapse has its own authored sand/ash billows and fragments. The
 poses are packed into the existing 14-frame flames and 20-frame brick
 smoke strips, using each stock frame's logical envelope and anchor.
 Pose assembly interpolates premultiplied alpha to retain clear, continuous
-edges as the flames spread and fade; it does not draw art from the stock
-pixels. No baked floor rectangle, dynamic lighting, or gameplay zone change.
+edges as the flames spread and fade. At the center, the authored strands
+continue underneath the radial blast so neighboring cells do not leave
+visible gaps. No artwork is drawn from the stock pixels. No baked floor rectangle, dynamic lighting, or gameplay zone change.
 
 These effects use 4× sheets (64 × 64 fire frames; 128 × 128 brick dust
 frames). The widest strip is 2560 px, and the eight decoded textures
