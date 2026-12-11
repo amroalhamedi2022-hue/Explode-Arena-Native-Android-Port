@@ -1402,7 +1402,7 @@ class Game(
             if (brickVisibleAt(cx, cy)) level.drawBrick(c, assets.tiles, cx, cy, p)
         light?.illuminate(c)
         if (light != null) {
-            for (b in bombs) light.contact(c,b.x,b.y+5f,6.2f,2.5f)
+            for (b in bombs) light.propContact(c,b.x,b.y+5f,6.2f,2.5f)
             for (a in aliens) if (a.alive) {
                 val clip = OriginalCharacterMotion.enemyMovement(a.creatureType, a.dir, a.visualMoving)
                 light.actorContact(c,assets.stageEnemyMovement(level,mode,a,clip.asset),clip.at(a.visualT),
@@ -1413,9 +1413,9 @@ class Game(
                 light.actorContact(c,assets.fighterMovement(level,mode,f,clip.asset),clip.at(f.visualT),
                     f.x,f.spriteY,f.y+4f,5.2f)
             }
-            for (b in bonuses) if (b.hidden <= 0f) light.contact(c,b.cx*16+8f,b.cy*16+12f,4.9f,2.1f)
+            for (b in bonuses) if (b.hidden <= 0f) light.propContact(c,b.cx*16+8f,b.cy*16+12f,4.9f,2.1f)
             for (k in keyItems) if (!k.taken && level.cell(k.cx,k.cy)!=Level.BRICK)
-                light.contact(c,k.cx*16+8f,k.cy*16+12f,4.4f,1.9f)
+                light.propContact(c,k.cx*16+8f,k.cy*16+12f,4.4f,1.9f)
         }
         for (bn in bonuses) if (bn.hidden <= 0f) {
             val a = bonusAnims[bn.type] ?: continue

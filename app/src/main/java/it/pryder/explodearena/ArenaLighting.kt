@@ -36,16 +36,16 @@ internal class ArenaLighting(private val level: Level) {
             }
         }
     }
-    private val actorReceiver = Path()
-    private fun updateActorReceiver() {
-        actorReceiver.rewind()
+    private val liveContactReceiver = Path()
+    private fun updateLiveContactReceiver() {
+        liveContactReceiver.rewind()
         for (y in 0 until level.gridH) {
             var x = 0
             while (x < level.gridW) {
                 if (blocked(x, y)) { x++; continue }
                 val start = x
                 while (x < level.gridW && !blocked(x, y)) x++
-                actorReceiver.addRect(start*16f, y*16f, x*16f, (y+1)*16f, Path.Direction.CW)
+                liveContactReceiver.addRect(start*16f, y*16f, x*16f, (y+1)*16f, Path.Direction.CW)
             }
         }
     }
@@ -78,7 +78,7 @@ internal class ArenaLighting(private val level: Level) {
         val changed = !ambientValid || !occluders.contentEquals(nextOccluders)
         if (changed) {
             nextOccluders.copyInto(occluders)
-            updateActorReceiver()
+            updateLiveContactReceiver()
         }
         if (!ambientValid) {
             field.shadows(ambientPixels,::wallAt)
@@ -204,7 +204,7 @@ internal class ArenaLighting(private val level: Level) {
     fun actorContact(c: Canvas, art: Anim, frame: Int, spriteX: Float, spriteY: Float,
                      fallbackY: Float, fallbackRx: Float) {
         c.save()
-        c.clipPath(actorReceiver)
+        c.clipPath(liveContactReceiver)
         val foot = art.groundFootprint(frame)
         if (foot == null) {
             contact(c, spriteX, fallbackY, fallbackRx, 2.2f)
@@ -219,7 +219,16 @@ internal class ArenaLighting(private val level: Level) {
         c.restore()
     }
 
-    fun contact(c: Canvas, x: Float, y: Float, rx: Float, ry: Float) {
+    /** Props and feet share the live floor mask. A moving bomb or item must
+     * not repaint a static wall, an intact brick, or a closed gate. */
+    fun propContact(c: Canvas, x: Float, y: Float, rx: Float, ry: Float) {
+        c.save()
+        c.clipPath(liveContactReceiver)
+        contact(c, x, y, rx, ry)
+        c.restore()
+    }
+
+    private fun contact(c: Canvas, x: Float, y: Float, rx: Float, ry: Float) {
         // Local bounce softens object shadows without detaching their contact edge.
         val bounce = if (lights.isEmpty()) 0 else field.energyAt(x,y)/2
         c.save()
