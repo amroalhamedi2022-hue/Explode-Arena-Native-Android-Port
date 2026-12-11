@@ -7,6 +7,8 @@ import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.PixelCopy
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -17,12 +19,18 @@ internal object VisualFixtureNoDrops : Random() {
         if (bitCount == 0) 0 else -1 ushr (32 - bitCount)
 }
 
+internal object VisualFixtureLoot {
+    var selected: Random = VisualFixtureNoDrops
+}
+
 class Stage01VisualRun : Instrumentation() {
+    private var rewards = false
     private var combat = false
 
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
         combat = arguments?.getString("scene") == "combat"
+        rewards = arguments?.getString("scene") == "rewards"
         start()
     }
 
@@ -36,6 +44,8 @@ class Stage01VisualRun : Instrumentation() {
     override fun onStart() {
         try {
             val ctx = targetContext
+            val rewardRolls = Stage01RewardRolls()
+            VisualFixtureLoot.selected = if (rewards) rewardRolls else VisualFixtureNoDrops
             val activity = startActivitySync(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             val view = activity.read("game") as GameView
             val lock = view.read("lock")!!
@@ -70,6 +80,28 @@ class Stage01VisualRun : Instrumentation() {
                 check(done.await(28, TimeUnit.SECONDS) && ok) { "No Android SurfaceView frame for $name" }
                 ctx.openFileOutput("$name.png", 0).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 bmp.recycle()
+            }
+            if (rewards) {
+                synchronized(lock) { game.aliens.clear() }
+                fun tapDetonate() {
+                    val (w, h) = view.width.toFloat() to view.height.toFloat()
+                    val gameH = (view.read("gameH") as Int).toFloat()
+                    val b = TouchControls.forSurface(w, h, gameH).bomb
+                    val y = (b.y - b.radius * 2.15f).coerceAtLeast(gameH + h * .08f) + b.radius * .42f
+                    val now = SystemClock.uptimeMillis()
+                    runOnMainSync {
+                        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                            val ev = MotionEvent.obtain(now, now, action, w * .605f, y, 0)
+                            try { view.onTouchEvent(ev) } finally { ev.recycle() }
+                        }
+                    }
+                    check(game.human.wantDetonate)
+                }
+                Stage01RewardDriver.drive(game, rewardRolls, ::advance, ::tapDetonate) { capture(it.name) }
+                finish(Activity.RESULT_OK, Bundle().apply {
+                    putString("stream", "STAGE01_REWARDS_PASS LIFE 4→5, 6 real drops, remote slides with marker, Android detonate tap")
+                })
+                return
             }
             if (combat) {
                 val trace = Stage01CombatDriver.drive(game, ::advance) { capture(it.name) }

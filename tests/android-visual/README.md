@@ -59,3 +59,18 @@ visual test for one encounter, not a full Stage 1 combat playthrough.
 Copy the actual SurfaceView captures with
 `adb exec-out run-as it.pryder.explodearena.visualfixture cat files/Fuse.png`
 (and likewise for Blast, Defeat, After, KO and Respawn).
+
+## Stage 1 rare rewards and remote bomb
+
+```sh
+adb shell am instrument -w -e scene rewards \
+  it.pryder.explodearena.visualfixture/it.pryder.explodearena.Stage01VisualRun
+```
+
+This deterministic visual route leaves the real map, blast handling,
+drop creation, collection and player input path in use. It isolates
+the four crawlers and controls only the loot RNG so the six rare drops
+are reproducible. The fighter loses and regains a life, collects the
+kick and remote pickups, plants and kicks a real remote bomb, and taps
+the actual Android DETONATE target. Capture names: LettersBefore,
+LettersAfter, Icons, Remote, Kicked and RemoteBlast.

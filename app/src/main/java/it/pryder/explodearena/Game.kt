@@ -337,6 +337,17 @@ class Fighter(
     var carrying: Base? = null      // bandiera nemica trasportata (ruba bandiera)
 }
 
+internal enum class DeployedBombLook {
+    FUSE, REMOTE, ROLLING;
+    companion object {
+        fun select(remote: Boolean, sliding: Boolean, keepRemoteMarker: Boolean) = when {
+            remote && (!sliding || keepRemoteMarker) -> REMOTE
+            sliding -> ROLLING
+            else -> FUSE
+        }
+    }
+}
+
 class Bomb(var cx: Int, var cy: Int, val owner: Fighter?, val range: Int) {
     val remote = owner?.remote == true
     var timer = if (remote) Float.POSITIVE_INFINITY else Original.FUSE_SECONDS
@@ -469,6 +480,9 @@ class Game(
         return spectator ?: human
     }
 
+    // A manually detonated bomb must not suddenly look like a timed bomb
+    // when it rolls in the faithful Stage 1 presentation.
+    private val keepRemoteMarker = assets.usesFaithfulStageOne(level, mode)
     private val bombAnim = assets.stageNormalBomb(level, mode)
     private val shockwaveAnim = assets.anim("shockwave")
     // Dedicated paint: the visual-only ring must not alter the sprite paint.
@@ -1445,7 +1459,11 @@ class Game(
             if (light == null) a.draw(c, frame, x, y, p) else light.drawGate(c,a,frame,x,y,d.horizontal,p)
         }
         for (b in bombs) {
-            val anim=if (b.slideDir>=0) kickedBombAnim else if (b.remote) remoteBombAnim else bombAnim
+            val anim = when (DeployedBombLook.select(b.remote, b.slideDir >= 0, keepRemoteMarker)) {
+                DeployedBombLook.FUSE -> bombAnim
+                DeployedBombLook.REMOTE -> remoteBombAnim
+                DeployedBombLook.ROLLING -> kickedBombAnim
+            }
             anim.draw(c,(b.animT*10f).toInt(),b.x,b.y,light?.material(p,b.x,b.y) ?: p)
         }
         for (fl in flames) {

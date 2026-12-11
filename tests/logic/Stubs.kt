@@ -21,6 +21,7 @@ class Assets(val fixture:Level, private val enemyAssets: Set<String>? = null) {
  fun stageDoor(l:Level,m:Mode,horizontal:Boolean)=Anim(3,if(horizontal) "door_h" else "door_v")
  fun stageRespawn(l:Level,m:Mode)=anim("respawn")
  fun stageNormalBomb(l:Level,m:Mode)=anim("bomb")
+ fun usesFaithfulStageOne(l:Level,m:Mode)=false
  fun stageKey(l:Level,m:Mode)=anim("key")
  fun stageBonus(l:Level,m:Mode,n:String)=anim(n)
  fun stagePlacedBomb(l:Level,m:Mode,n:String)=anim(n)

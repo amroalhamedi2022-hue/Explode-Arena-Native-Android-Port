@@ -29,6 +29,24 @@ internal fun testBundledMaps(path: String) {
     }
     check(maps.keys == (ArenaCatalog.adventure + ArenaCatalog.battle).toSet())
     run {
+        val rolls = Stage01RewardRolls()
+        val g = Game(Assets(maps.getValue(0).level()), Mode.ADVENTURE, 0, "worker", 0,
+            bonusRandom = rolls)
+        g.aliens.clear()
+        val frames = mutableListOf<Stage01RewardDriver.Frame>()
+        Stage01RewardDriver.drive(g, rolls) { frames += it }
+        check(frames == listOf(Stage01RewardDriver.Frame.LettersBefore, Stage01RewardDriver.Frame.LettersAfter,
+            Stage01RewardDriver.Frame.Icons, Stage01RewardDriver.Frame.Remote,
+            Stage01RewardDriver.Frame.Kicked, Stage01RewardDriver.Frame.RemoteBlast))
+        for (remote in listOf(false,true)) for (sliding in listOf(false,true)) {
+            val ordinary = if(sliding) DeployedBombLook.ROLLING else if(remote) DeployedBombLook.REMOTE else DeployedBombLook.FUSE
+            check(DeployedBombLook.select(remote,sliding,false)==ordinary)
+            check(DeployedBombLook.select(remote,sliding,true)==if(remote) DeployedBombLook.REMOTE else ordinary)
+        }
+        println("PASS Stage 1 six brick drops, LIFE recovery, active remote marker while rolling, preserved stock routing and detonation")
+    }
+
+    run {
         val noDrops = object : Random() {
             override fun nextBits(bitCount: Int) = if (bitCount == 0) 0 else -1 ushr (32 - bitCount)
         }
