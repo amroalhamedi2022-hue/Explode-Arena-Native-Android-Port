@@ -14,6 +14,10 @@ cp app/src/main/java/it/pryder/explodearena/*.kt "$T/src/"
 # Only the scratch fixture owns simulation stepping and loot randomness; no
 # production source, package, state or signing identity is edited.
 sed -i 's/if (game?.paused != true) { t += dt; screenT += dt }/if (screen != Screen.PLAY \&\& game?.paused != true) { t += dt; screenT += dt }/; s/repeat(steps) {/repeat(0) {/; s/aiSessionRandom = aiSessionRandom)/aiSessionRandom = aiSessionRandom, bonusRandom = VisualFixtureLoot.selected)/' "$T/src/GameView.kt"
+# Stock comparison in this fixture only: suppress all SHA-bound art for Stage 1
+# without changing the input JSON or introducing a production flag.
+sed -i 's/ArenaRasterSpec.fingerprint(bytes)).apply/if (index == 0 \&\& VisualFixtureLoot.useStockStageArt) null else ArenaRasterSpec.fingerprint(bytes)).apply/' "$T/src/Level.kt"
+grep -q 'VisualFixtureLoot.useStockStageArt' "$T/src/Level.kt"
 grep -q 'bonusRandom = VisualFixtureLoot.selected' "$T/src/GameView.kt"
 grep -q 'repeat(0)' "$T/src/GameView.kt"
 kotlinc "$T/src/"*.kt tests/logic/ArcadeRouteDriver.kt tests/logic/Stage01CombatDriver.kt tests/logic/Stage01RewardDriver.kt tests/android-visual/Stage01VisualRun.kt \

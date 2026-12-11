@@ -3,6 +3,8 @@ package it.pryder.explodearena
 import java.util.PriorityQueue
 import kotlin.math.abs
 
+internal class StageRouteLifeLost(message: String) : IllegalStateException(message)
+
 internal enum class StageRouteFrame { Start, Key, Gate, Finish }
 
 /** Uses production level, direction input, bomb placement, and fixed simulation ticks.
@@ -11,6 +13,7 @@ internal fun driveArcadeCampaignLevel(
     mapId: Int,
     game: Game,
     advance: () -> Unit = { game.update(FixedArenaClock.STEP_SECONDS) },
+    resumeRoute: Boolean = false,
     onFrame: ((StageRouteFrame) -> Unit)? = null,
 ): Pair<Int, Int> {
     val level = game.level
@@ -23,7 +26,7 @@ internal fun driveArcadeCampaignLevel(
     val exit = game.doors.single { it.exit }
     val exitCell = cell(exit.cx, exit.cy)
     val gates = game.doors.associateBy { cell(it.cx, it.cy) }
-    check(!exit.open && player.keys.isEmpty())
+    check(!exit.open && (resumeRoute || player.keys.isEmpty()))
     fun around(p: Int) = (0..3).mapNotNull { d ->
         val x = p % w + DX[d]
         val y = p / w + DY[d]
@@ -41,7 +44,7 @@ internal fun driveArcadeCampaignLevel(
             if (game.doors.any { !it.exit && it.open && it.openT >= .25f })
                 report(StageRouteFrame.Gate)
         }
-        check(player.alive) { "Arcade $mapId: route lost a life at ${pos()}" }
+        if (!player.alive) throw StageRouteLifeLost("Arcade $mapId: route lost a life at ${pos()}")
     }
 
     var walked = 0

@@ -21,16 +21,22 @@ internal object VisualFixtureNoDrops : Random() {
 
 internal object VisualFixtureLoot {
     var selected: Random = VisualFixtureNoDrops
+    var useStockStageArt = false
 }
 
 class Stage01VisualRun : Instrumentation() {
     private var rewards = false
     private var combat = false
+    private var combined = false
+    private var routeDelay = 0
 
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
         combat = arguments?.getString("scene") == "combat"
         rewards = arguments?.getString("scene") == "rewards"
+        combined = arguments?.getString("scene") == "combined"
+        routeDelay = arguments?.getString("routeDelay")?.toIntOrNull() ?: 0
+        VisualFixtureLoot.useStockStageArt = combined && arguments?.getString("art") == "stock"
         start()
     }
 
@@ -51,7 +57,7 @@ class Stage01VisualRun : Instrumentation() {
             val lock = view.read("lock")!!
             runOnMainSync {
                 synchronized(lock) {
-                    if (combat) view.write("aiSessionRandom", OriginalRandom(Stage01CombatDriver.SEED))
+                    if (combat || combined) view.write("aiSessionRandom", OriginalRandom(Stage01CombatDriver.SEED))
                     view.write("mode", Mode.ADVENTURE)
                     view.write("charIndex", 0)
                     view.write("color", 0)
@@ -100,6 +106,31 @@ class Stage01VisualRun : Instrumentation() {
                 Stage01RewardDriver.drive(game, rewardRolls, ::advance, ::tapDetonate) { capture(it.name) }
                 finish(Activity.RESULT_OK, Bundle().apply {
                     putString("stream", "STAGE01_REWARDS_PASS LIFE 4→5, 6 real drops, remote slides with marker, Android detonate tap")
+                })
+                return
+            }
+            if (combined) {
+                val states = linkedMapOf<String, Int>()
+                fun shot(name: String) {
+                    val human = game.human
+                    val state = listOf(human.x, human.y, human.lives, human.alive, human.keys.toList(),
+                        game.level.grid.contentHashCode(), game.aliens.map { listOf(it.x, it.y, it.alive) },
+                        game.keyItems.map { it.taken }, game.doors.map { listOf(it.open, it.openT) },
+                        game.bombs.map { listOf(it.x, it.y, it.timer) }, game.flames.map { listOf(it.cx, it.cy, it.t) },
+                        game.effects.map { listOf(it.x, it.y, it.frame) }, game.finished, game.won).hashCode()
+                    states[name] = state
+                    capture(name)
+                }
+                shot("Start")
+                Stage01CombatDriver.drive(game, ::advance) { shot(it.name) }
+                repeat(routeDelay) { advance() }
+                check(game.human.alive && game.human.lives == 4)
+                val (steps, blasts) = driveStage01RouteWithEnemies(game, ::advance) {
+                    if (it != StageRouteFrame.Start) shot(it.name)
+                }
+                check(game.won && game.keyItems.all { it.taken } && game.doors.all { it.open })
+                finish(Activity.RESULT_OK, Bundle().apply {
+                    putString("stream", "STAGE01_COMBINED_PASS $steps tiles, $blasts route blasts, $states")
                 })
                 return
             }

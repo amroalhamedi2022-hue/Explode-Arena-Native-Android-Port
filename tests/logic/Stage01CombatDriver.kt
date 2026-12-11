@@ -89,3 +89,23 @@ internal object Stage01CombatDriver {
         return Trace(startLives,ticks-1)
     }
 }
+
+
+// Retry only after an actual death and normal respawn, with no map/actor edits.
+internal fun driveStage01RouteWithEnemies(game: Game, advance: () -> Unit,
+    onFrame: (StageRouteFrame) -> Unit = {}): Pair<Int, Int> {
+    val seen = mutableSetOf<StageRouteFrame>()
+    repeat(4) { attempt ->
+        try {
+            return driveArcadeCampaignLevel(0, game, advance, resumeRoute = attempt > 0) {
+                if (seen.add(it)) onFrame(it)
+            }
+        } catch (loss: StageRouteLifeLost) {
+            game.human.wantDir = -1
+            check(game.human.lives > 0) { loss.message ?: "Stage 1 run out of lives" }
+            repeat(200) { if (!game.human.alive || game.bombs.isNotEmpty() || game.flames.isNotEmpty()) advance() }
+            check(game.human.alive && !game.human.moving && game.bombs.isEmpty() && game.flames.isEmpty())
+        }
+    }
+    error("Stage 1 combat route exhausted its remaining attempts")
+}

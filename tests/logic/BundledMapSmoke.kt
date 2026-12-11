@@ -61,6 +61,24 @@ internal fun testBundledMaps(path: String) {
     }
 
 
+    run {
+        val noDrops = object : Random() {
+            override fun nextBits(bitCount: Int) = if (bitCount == 0) 0 else -1 ushr (32 - bitCount)
+        }
+        val g = Game(Assets(maps.getValue(0).level()), Mode.ADVENTURE, 0, "worker", 0,
+            bonusRandom = noDrops, aiSessionRandom = OriginalRandom(Stage01CombatDriver.SEED))
+        fun advance() = g.update(FixedArenaClock.STEP_SECONDS)
+        Stage01CombatDriver.drive(g, ::advance)
+        repeat(94) { advance() }
+        check(g.human.alive && g.human.lives == 4)
+        val checkpoints = mutableListOf<StageRouteFrame>()
+        driveStage01RouteWithEnemies(g, ::advance) { checkpoints += it }
+        check(g.won && g.finished && g.keyItems.all { it.taken } && g.doors.all { it.open })
+        check(checkpoints == StageRouteFrame.entries)
+        check(g.human.lives in 1..4 && g.aliens.size == 3)
+        println("PASS Stage 1 natural combat, respawn, both keys and gates, and exit in one seeded run")
+    }
+
     for (fixture in maps.values) {
         fun detonationTicks(reverse: Boolean, remote: Boolean): List<Int> {
             val props = Assets(fixture.level(),setOf("worm","alien","alien_big","beetle"))

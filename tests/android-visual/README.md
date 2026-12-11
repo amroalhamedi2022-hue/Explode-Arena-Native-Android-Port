@@ -74,3 +74,32 @@ are reproducible. The fighter loses and regains a life, collects the
 kick and remote pickups, plants and kicks a real remote bomb, and taps
 the actual Android DETONATE target. Capture names: LettersBefore,
 LettersAfter, Icons, Remote, Kicked and RemoteBlast.
+
+## One continuous Stage 1 run with enemies, stock comparison and result
+
+Use the same fixture APK for both runs:
+
+```sh
+for art in stock candidate; do
+  adb shell am instrument -w -e scene combined -e routeDelay 94 -e art "$art" \
+    it.pryder.explodearena.visualfixture/it.pryder.explodearena.Stage01VisualRun
+done
+```
+
+The combined route starts with the four original crawlers active, waits for
+the planted fuse and a crawler defeat, verifies a real knockout and respawn,
+then continues in that same world through the two keys and gates to the
+results screen. If another crawler takes a life, the route planner retries
+only after a natural return to spawn; picked keys and broken bricks persist.
+No lives, keys, invulnerability, timers, enemies or level cells are injected
+or altered by the fixture. The random drop stream is disabled for both runs.
+The encounter and fixed post-respawn wait make this route reproducible, not
+a claim about all possible Stage 1 playthroughs.
+
+Stock art in this diagnostic means the port's own stock sprites, tiles and
+HUD path. The scratch fixture disables SHA-bound Stage 1 art for that mode
+without changing level data. It is not a capture of the S60 executable.
+Look for the same `STAGE01_COMBINED_PASS` checkpoint state hashes in the two
+reports. Android SurfaceView files: Start, Fuse, Blast, Defeat, After, KO,
+Respawn, Key, Gate and Finish. The reported tile and blast counts refer to
+the last successful route attempt, not all attempted movement or combat.
