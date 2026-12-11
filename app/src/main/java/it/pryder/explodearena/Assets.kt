@@ -117,6 +117,13 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         }
     }
 
+    private val faithfulStageOneTrophy by lazy {
+        authoredStageStrip("trophy", "faithful-result/trophy", density = 8)
+    }
+
+    internal fun stageResultTrophy(g: Game): Anim? =
+        if (g.won && usesFaithfulStageOne(g.level, g.mode)) faithfulStageOneTrophy else null
+
     // Both orientations are one family. Preserve the stock pair if either authored
     // strip is unavailable instead of mixing different material/shadow treatments.
     private val faithfulStageOneDoors by lazy {

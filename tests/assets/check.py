@@ -213,9 +213,26 @@ def check_animation_strips():
     fx = {f"flame_{n}": (16, 16, 14, 8, 8)
           for n in ("center", "h", "v", "right", "left", "up", "down")}
     fx["brick_smoke"] = (32, 32, 20, 16, 16)
-    require({p.name for p in arcade.iterdir()} == ({f"{name}.png" for name in contracts | fx} | {"worker", "actors", "pickups", "deployed", "faithful-flame", "faithful-worker", "faithful-pickups", "faithful-doors", "faithful-effects", "faithful-special", "faithful-skater", "faithful-girl", "faithful-fatman"}),
+    require({p.name for p in arcade.iterdir()} == ({f"{name}.png" for name in contracts | fx} | {"worker", "actors", "pickups", "deployed", "faithful-flame", "faithful-worker", "faithful-pickups", "faithful-doors", "faithful-effects", "faithful-special", "faithful-skater", "faithful-girl", "faithful-fatman", "faithful-result"}),
             "Missing or unregistered stage 1 object artwork")
     check_stage01_doors(anim, arcade, meta)
+    result = arcade / "faithful-result"
+    require({p.name for p in result.iterdir()} == {"trophy.png"}, "Unregistered Stage 1 result artwork")
+    require(tuple(meta["trophy"][k] for k in ("w","h","frames","ax","ay")) == (64,80,4,32,40),
+            "Stage 1 trophy frame count, canvas or pivot changed")
+    stock_trophy = png_rgba_rows(anim / "trophy.png")
+    painted_trophy = png_rgba_rows(result / "trophy.png")
+    require(png_size(result / "trophy.png") == (2048,640), "Expected 8× result trophy strip")
+    def alpha_bounds(rows, left, width):
+        points = [(x, y) for y,r in enumerate(rows) for x in range(width) if r[(left+x)*4+3]]
+        require(points, "Empty trophy animation frame")
+        return (min(x for x,y in points), min(y for x,y in points),
+                max(x for x,y in points)+1, max(y for x,y in points)+1)
+    for frame in range(4):
+        expected = tuple(u * 8 for u in alpha_bounds(stock_trophy, frame*64, 64))
+        require(alpha_bounds(painted_trophy, frame*512,512) == expected,
+                f"Stage 1 trophy frame {frame}: stock bounds changed")
+    print("PASS Stage 1 result trophy: 4 painted frames, exact stock positions and bounds, 8× RGBA")
     for name, contract in (contracts | fx).items():
         w, h, count, ax, ay = contract
         m = meta[name]

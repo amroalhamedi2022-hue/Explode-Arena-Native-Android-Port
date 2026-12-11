@@ -1073,9 +1073,10 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         val w = width.toFloat()
         fill.color = Color.argb(170, 0, 0, 0)
         c.drawRect(0f, 0f, w, gameH.toFloat(), fill)
+        val paintedTrophy = assets.stageResultTrophy(g)
         if (g.won) {
             val s = w * 0.25f
-            trophy.drawIn(c, ((t * 6).toInt()) % 4, Rect((w / 2 - s / 2).toInt(), (gameH * 0.12f).toInt(), (w / 2 + s / 2).toInt(), (gameH * 0.12f + s).toInt()), pixel)
+            (paintedTrophy ?: trophy).drawIn(c, ((t * 6).toInt()) % 4, Rect((w / 2 - s / 2).toInt(), (gameH * 0.12f).toInt(), (w / 2 + s / 2).toInt(), (gameH * 0.12f + s).toInt()), pixel)
         }
         val resultTitle = if (campaignJustCompleted) "ARCADE COMPLETE" else g.resultText
         screenText(c, matchHudBig(g), resultTitle, w / 2, gameH * 0.44f, scale * 0.7f, w * 0.92f)
@@ -1101,7 +1102,15 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             next == RoundSeries.Continuation.REMATCH -> "RIVINCITA"
             else -> "RIPROVA"
         }
-        addButton(w * 0.15f, gameH * 0.65f, w * 0.85f, gameH * 0.77f, again, Color.rgb(200, 70, 20)) {
+        // The Android adapter retains its full touch targets. Let the original
+        // bitmap lettering read directly against the arena, like the pause menu.
+        fun action(box: HudBox, label: String, primary: Boolean, color: Int, onTap: () -> Unit) {
+            if (paintedTrophy != null) referenceUi.text(c, box, label, active = primary)
+            addButton(box.left, box.top, box.right, box.bottom,
+                if (paintedTrophy != null) "" else label, color, onTap)
+        }
+        action(HudBox(w * 0.15f, gameH * 0.65f, w * 0.85f, gameH * 0.77f),
+            again, true, Color.rgb(200, 70, 20)) {
             when {
                 game !== g || !g.finished -> Unit
                 arcadeNext == ArcadeProgress.Continuation.NEXT_LEVEL -> { levelIndex++; startGame() }
@@ -1115,7 +1124,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                 else -> startGame()
             }
         }
-        addButton(w * 0.25f, gameH * 0.81f, w * 0.75f, gameH * 0.91f, "MENU", Color.rgb(60, 60, 110)) {
+        action(HudBox(w * 0.25f, gameH * 0.81f, w * 0.75f, gameH * 0.91f),
+            "MENU", false, Color.rgb(60, 60, 110)) {
             leaveMatch()
         }
     }
