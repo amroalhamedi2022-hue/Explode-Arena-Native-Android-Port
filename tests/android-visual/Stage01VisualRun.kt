@@ -25,6 +25,7 @@ internal object VisualFixtureLoot {
 }
 
 class Stage01VisualRun : Instrumentation() {
+    private var stage02 = false
     private var rewards = false
     private var combat = false
     private var combined = false
@@ -32,11 +33,12 @@ class Stage01VisualRun : Instrumentation() {
 
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
+        stage02 = arguments?.getString("scene") == "stage02"
         combat = arguments?.getString("scene") == "combat"
         rewards = arguments?.getString("scene") == "rewards"
         combined = arguments?.getString("scene") == "combined"
         routeDelay = arguments?.getString("routeDelay")?.toIntOrNull() ?: 0
-        VisualFixtureLoot.useStockStageArt = combined && arguments?.getString("art") == "stock"
+        VisualFixtureLoot.useStockStageArt = (combined || stage02) && arguments?.getString("art") == "stock"
         start()
     }
 
@@ -57,17 +59,17 @@ class Stage01VisualRun : Instrumentation() {
             val lock = view.read("lock")!!
             runOnMainSync {
                 synchronized(lock) {
-                    if (combat || combined) view.write("aiSessionRandom", OriginalRandom(Stage01CombatDriver.SEED))
+                    if (combat || combined || stage02) view.write("aiSessionRandom", OriginalRandom(Stage01CombatDriver.SEED))
                     view.write("mode", Mode.ADVENTURE)
                     view.write("charIndex", 0)
                     view.write("color", 0)
-                    view.write("levelIndex", 0)
+                    view.write("levelIndex", if (stage02) 1 else 0)
                     view.write("arenaLighting", true)
                     view.javaClass.getDeclaredMethod("startGame").let { it.isAccessible = true; it.invoke(view) }
                 }
             }
-            val game = view.read("game") as Game
-            check(game.level.index == 0)
+            var game = view.read("game") as Game
+            check(game.level.index == if (stage02) 1 else 0)
             fun advance() {
                 synchronized(lock) { game.update(FixedArenaClock.STEP_SECONDS) }
             }
@@ -86,6 +88,50 @@ class Stage01VisualRun : Instrumentation() {
                 check(done.await(28, TimeUnit.SECONDS) && ok) { "No Android SurfaceView frame for $name" }
                 ctx.openFileOutput("$name.png", 0).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 bmp.recycle()
+            }
+            if (stage02) {
+                val states = linkedMapOf<String, Int>()
+                fun shot(name: String) {
+                    states[name] = listOf(game.human.x, game.human.y, game.human.alive, game.human.lives,
+                        game.level.grid.contentHashCode(), game.aliens.map { listOf(it.x, it.y, it.alive) },
+                        game.keyItems.map { it.taken }, game.doors.map { listOf(it.open, it.openT) },
+                        game.bombs.map { listOf(it.x, it.y, it.timer) }, game.flames.map { listOf(it.cx, it.cy, it.t) },
+                        game.finished, game.won).hashCode()
+                    capture(name)
+                }
+                check(game.aliens.size == 8)
+                shot("Spawn")
+                game.human.wantBomb = true
+                advance()
+                check(game.bombs.any { it.owner === game.human })
+                shot("Encounter")
+                for (tick in 0 until 120) {
+                    advance()
+                    if (game.flames.isNotEmpty()) break
+                }
+                check(game.flames.isNotEmpty())
+                shot("Blast")
+
+                // Independent route fixture isolates key/gate geometry from enemy deaths.
+                runOnMainSync {
+                    synchronized(lock) {
+                        view.write("aiSessionRandom", OriginalRandom(Stage01CombatDriver.SEED))
+                        view.javaClass.getDeclaredMethod("startGame").let { it.isAccessible = true; it.invoke(view) }
+                        game = view.read("game") as Game
+                        check(game.level.index == 1 && game.aliens.size == 8)
+                        game.aliens.clear()
+                    }
+                }
+                repeat(55) { if (game.human.invulnerable > 0f) advance() }
+                val (steps, blasts) = driveArcadeCampaignLevel(1, game, ::advance) {
+                    shot(if (it == StageRouteFrame.Start) "RouteStart" else it.name)
+                }
+                check(game.keyItems.size == 3 && game.keyItems.all { it.taken })
+                check(game.doors.size == 3 && game.doors.all { it.open })
+                finish(Activity.RESULT_OK, Bundle().apply {
+                    putString("stream", "STAGE02_PASS 8 enemies at encounter; isolated route $steps tiles, $blasts blasts; $states")
+                })
+                return
             }
             if (rewards) {
                 synchronized(lock) { game.aliens.clear() }

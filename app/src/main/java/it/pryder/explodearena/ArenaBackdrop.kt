@@ -12,7 +12,7 @@ import java.util.Locale
 /** Fixed scenery only; destructible bricks and map objects stay in Game's dynamic passes. */
 internal class ArenaBackdrop private constructor(
     private val raster: Bitmap,
-    private val authored: Boolean,
+    internal val authored: Boolean,
     width: Int,
     height: Int,
 ) {

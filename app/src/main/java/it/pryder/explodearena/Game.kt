@@ -422,7 +422,7 @@ class Game(
     private val background = assets.backdrop(level)
     private val drawOrder = ArrayList<Walker>()
     private val compareDrawY = compareBy<Walker> { it.y }
-    private val lighting by lazy { assets.arenaLighting(level, mode) }
+    private val lighting by lazy { assets.arenaLighting(level, mode, background.authored) }
     val fighters = mutableListOf<Fighter>()
     val bombs = mutableListOf<Bomb>()
     val flames = mutableListOf<Flame>()

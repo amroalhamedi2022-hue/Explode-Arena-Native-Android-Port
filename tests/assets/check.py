@@ -78,8 +78,37 @@ def check_levels():
         if stage01.is_dir():
             check_stage01_bricks(stage01)
             assets.remove(stage01)
+        stage02 = hd / "lvl001"
+        if stage02.is_dir():
+            check_stage02_bricks(stage02)
+            assets.remove(stage02)
         require(not assets, f"Unregistered HD maps: {sorted(p.name for p in assets)}")
 
+
+
+def check_stage02_bricks(folder):
+    path = folder / "brick-faithful.png"
+    require(set(folder.iterdir()) == {path}, "Unregistered Stage 2 brick art")
+    raw = (ASSETS / "levels/lvl001.json").read_bytes()
+    kernel = (ROOT / "app/src/main/java/it/pryder/explodearena/ArenaBrickArt.kt").read_text()
+    require(f'STAGE02_SHA = "{hashlib.sha256(raw).hexdigest()}"' in kernel, "Stale Stage 2 sprite binding")
+    level = json.loads(raw)
+    require(level["brickLayers"] == [4], "Stage 2 destructible layer moved")
+    layer = level["layers"][4]
+    require((layer["x"], layer["y"]) == (0, 0), "Stage 2 destructible layer offset changed")
+    matched = set()
+    for cell, value in enumerate(level["grid"]):
+        x, y = cell % level["gridW"], cell // level["gridW"]
+        signature = tuple(layer["tiles"][(2*y+dy)*layer["w"]+2*x+dx]
+                          for dy in (0, 1) for dx in (0, 1))
+        if signature == (751, 752, 766, 767):
+            matched.add(cell)
+        require((cell in matched) == (value == 2), "Stage 2 brick mask diverges from the original tile identity")
+    require(len(matched) == 65, "Stage 2 brick coverage changed")
+    require(png_size(path) == (128, 128), "Stage 2 brick must be 8×")
+    alpha = [a for row in png_rgba_rows(path) for a in row[3::4]]
+    require(4500 < sum(a >= 128 for a in alpha) < 6500, "Stage 2 silhouette outside the stock footprint budget")
+    print("PASS Stage 2 Ultra Texture: 65 registered breakables, exact matching source map")
 
 
 def check_stage01_bricks(folder):

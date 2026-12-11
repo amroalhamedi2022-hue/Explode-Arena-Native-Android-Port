@@ -522,9 +522,12 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     fun death(color: Int) = tinted("death", color)
 
     fun level(i: Int) = Level.load(am, i, previewRedesign)
-    internal fun arenaLighting(level: Level, mode: Mode): ArenaLighting? =
-        if (!previewRedesign && mode == Mode.ADVENTURE && level.index == 0 &&
-            level.sourceSha256 == ArenaBrickArt.STAGE_SHA) ArenaLighting(level) else null
+    internal fun arenaLighting(level: Level, mode: Mode, authoredBackdrop: Boolean): ArenaLighting? {
+        if (previewRedesign || mode != Mode.ADVENTURE) return null
+        val stageOne = level.index == 0 && level.sourceSha256 == ArenaBrickArt.STAGE_SHA
+        val stageTwo = authoredBackdrop && level.index == 1 && level.sourceSha256 == ArenaBrickArt.STAGE02_SHA
+        return if (stageOne || stageTwo) ArenaLighting(level) else null
+    }
     internal fun backdrop(level: Level) = ArenaBackdrop.load(am, level, tiles)
 
     // ---------------- audio ----------------

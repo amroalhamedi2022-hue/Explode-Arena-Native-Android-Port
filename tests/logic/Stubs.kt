@@ -14,7 +14,7 @@ class Level(val objects:List<Obj>, val gridW:Int=9,val gridH:Int=9, val bonusCha
 class Assets(val fixture:Level, private val enemyAssets: Set<String>? = null) {
  val tiles=Any(); val playerPalettes=List(9){IntArray(16)}
  fun level(i:Int)=fixture
- fun arenaLighting(l:Level,m:Mode):ArenaLighting?=null
+ fun arenaLighting(l:Level,m:Mode,authoredBackdrop:Boolean):ArenaLighting?=null
  fun backdrop(level:Level)=TestBackdrop(level.prerender(tiles))
  fun anim(n:String)=Anim(when(n){"shockwave"->5; "ctf_reappear"->9; "puff"->13; "respawn"->15; else->32},n)
  fun stageAnim(level:Level, n:String)=anim(n)
@@ -42,6 +42,7 @@ class Assets(val fixture:Level, private val enemyAssets: Set<String>? = null) {
 }
 
 class TestBackdrop(private val bitmap: Bitmap) {
+ val authored = false
  fun draw(c: Canvas, p: Paint) = c.drawBitmap(bitmap,0f,0f,p)
 }
 

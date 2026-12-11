@@ -103,3 +103,18 @@ Look for the same `STAGE01_COMBINED_PASS` checkpoint state hashes in the two
 reports. Android SurfaceView files: Start, Fuse, Blast, Defeat, After, KO,
 Respawn, Key, Gate and Finish. The reported tile and blast counts refer to
 the last successful route attempt, not all attempted movement or combat.
+
+## Stage 2 registered scenery and breakables
+
+Use the same fixture APK for both art modes, as above, with
+`-e scene stage02 -e art stock|candidate`. Save each run's files before
+starting the next one: Spawn, Encounter (a planted normal bomb), Blast,
+RouteStart, Key, Gate and Finish. The first three captures keep all eight
+original enemies active. A separate deterministic route resets the round
+and removes enemies, but walks the original route, breaks blocks using
+normal planted fuses, and collects all three original keys and opens all
+three doors, including the exit. This separates art alignment and
+progression from AI survival. A matching state signature at the seven
+checkpoints is evidence that the art switch has not changed that route;
+it is not an end-to-end combat or frame-rate test. Stage 1's accepted flame
+art is not modified by this batch.
