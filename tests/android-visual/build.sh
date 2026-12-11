@@ -16,7 +16,7 @@ cp app/src/main/java/it/pryder/explodearena/*.kt "$T/src/"
 sed -i 's/if (game?.paused != true) { t += dt; screenT += dt }/if (screen != Screen.PLAY \&\& game?.paused != true) { t += dt; screenT += dt }/; s/repeat(steps) {/repeat(0) {/; s/aiSessionRandom = aiSessionRandom)/aiSessionRandom = aiSessionRandom, bonusRandom = VisualFixtureNoDrops)/' "$T/src/GameView.kt"
 grep -q 'bonusRandom = VisualFixtureNoDrops' "$T/src/GameView.kt"
 grep -q 'repeat(0)' "$T/src/GameView.kt"
-kotlinc "$T/src/"*.kt tests/logic/ArcadeRouteDriver.kt tests/android-visual/Stage01VisualRun.kt \
+kotlinc "$T/src/"*.kt tests/logic/ArcadeRouteDriver.kt tests/logic/Stage01CombatDriver.kt tests/android-visual/Stage01VisualRun.kt \
     -classpath "$AND" -jvm-target 17 -include-runtime -d "$T/code.jar"
 "$BT/d8" --release --min-api 24 --lib "$AND" --output "$T/dex" "$T/code.jar"
 sed 's/<manifest /<manifest package="it.pryder.explodearena.visualfixture" /; s/<application/<application android:debuggable="true"/; s/android:name=".MainActivity"/android:name="it.pryder.explodearena.MainActivity"/; s@</manifest>@<instrumentation android:name="it.pryder.explodearena.Stage01VisualRun" android:targetPackage="it.pryder.explodearena.visualfixture"/></manifest>@' app/src/main/AndroidManifest.xml > "$T/manifest.xml"

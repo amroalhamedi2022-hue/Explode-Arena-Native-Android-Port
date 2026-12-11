@@ -18,8 +18,11 @@ internal object VisualFixtureNoDrops : Random() {
 }
 
 class Stage01VisualRun : Instrumentation() {
+    private var combat = false
+
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
+        combat = arguments?.getString("scene") == "combat"
         start()
     }
 
@@ -38,6 +41,7 @@ class Stage01VisualRun : Instrumentation() {
             val lock = view.read("lock")!!
             runOnMainSync {
                 synchronized(lock) {
+                    if (combat) view.write("aiSessionRandom", OriginalRandom(Stage01CombatDriver.SEED))
                     view.write("mode", Mode.ADVENTURE)
                     view.write("charIndex", 0)
                     view.write("color", 0)
@@ -51,11 +55,7 @@ class Stage01VisualRun : Instrumentation() {
             fun advance() {
                 synchronized(lock) { game.update(FixedArenaClock.STEP_SECONDS) }
             }
-            synchronized(lock) { game.aliens.clear() }
-            repeat(55) { if (game.human.invulnerable > 0f) advance() }
-            check(game.human.invulnerable <= 0f)
-            val events = mutableListOf<StageRouteFrame>()
-            val (steps, blasts) = driveArcadeCampaignLevel(0, game, ::advance) { frame ->
+            fun capture(name: String) {
                 Thread.sleep(3000)
                 val done = CountDownLatch(1)
                 check(view.width > 0 && view.height > 0)
@@ -67,9 +67,23 @@ class Stage01VisualRun : Instrumentation() {
                         done.countDown()
                     }, Handler(Looper.getMainLooper()))
                 }
-                check(done.await(28, TimeUnit.SECONDS) && ok) { "No Android SurfaceView frame for $frame" }
-                ctx.openFileOutput("${frame.name}.png", 0).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                check(done.await(28, TimeUnit.SECONDS) && ok) { "No Android SurfaceView frame for $name" }
+                ctx.openFileOutput("$name.png", 0).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 bmp.recycle()
+            }
+            if (combat) {
+                val trace = Stage01CombatDriver.drive(game, ::advance) { capture(it.name) }
+                finish(Activity.RESULT_OK, Bundle().apply {
+                    putString("stream", "STAGE01_COMBAT_PASS 4 crawlers, fuse ${trace.naturalFuseTicks} ticks after retreat, lives ${trace.startLives} to ${game.human.lives}")
+                })
+                return
+            }
+            synchronized(lock) { game.aliens.clear() }
+            repeat(55) { if (game.human.invulnerable > 0f) advance() }
+            check(game.human.invulnerable <= 0f)
+            val events = mutableListOf<StageRouteFrame>()
+            val (steps, blasts) = driveArcadeCampaignLevel(0, game, ::advance) { frame ->
+                capture(frame.name)
                 events += frame
             }
             check(events == StageRouteFrame.entries.toList()) { "Unexpected checkpoint order: $events" }

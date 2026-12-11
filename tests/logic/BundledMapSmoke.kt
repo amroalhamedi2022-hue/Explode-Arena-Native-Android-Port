@@ -28,6 +28,20 @@ internal fun testBundledMaps(path: String) {
         }
     }
     check(maps.keys == (ArenaCatalog.adventure + ArenaCatalog.battle).toSet())
+    run {
+        val noDrops = object : Random() {
+            override fun nextBits(bitCount: Int) = if (bitCount == 0) 0 else -1 ushr (32 - bitCount)
+        }
+        val g = Game(Assets(maps.getValue(0).level()), Mode.ADVENTURE, 0, "worker", 0,
+            bonusRandom = noDrops, aiSessionRandom = OriginalRandom(Stage01CombatDriver.SEED))
+        val trace = mutableListOf<Stage01CombatDriver.Frame>()
+        val result = Stage01CombatDriver.drive(g) { trace += it }
+        check(trace == Stage01CombatDriver.Frame.entries && result.naturalFuseTicks == 29)
+        check(g.assets.playedSounds.count { it == "alien_death" } == 1)
+        check(g.assets.playedSounds.count { it == "hero_respawn" } == 1)
+        println("PASS Stage 1 visual encounter: four original crawler spawns, real defeat, KO and respawn")
+    }
+
 
     for (fixture in maps.values) {
         fun detonationTicks(reverse: Boolean, remote: Boolean): List<Int> {

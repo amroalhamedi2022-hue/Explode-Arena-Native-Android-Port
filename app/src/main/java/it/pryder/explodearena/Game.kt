@@ -479,7 +479,7 @@ class Game(
         xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
     }
     private val smoke = assets.stageAnim(level, "brick_smoke")
-    private val respawn = assets.anim("respawn")
+    private val respawn by lazy { assets.stageRespawn(level, mode) }
     private val ctfReappear = assets.anim("ctf_reappear")
     private val flameAnims = listOf("flame_center", "flame_up", "flame_v", "flame_down", "flame_left", "flame_h", "flame_right")
         .associateWith { assets.stageAnim(level, it) }

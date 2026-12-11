@@ -424,7 +424,7 @@ def check_faithful_special_bombs(anim, folder, meta):
 def check_faithful_effects(anim, folder, meta):
     cases = {"crawler": ("worm", "enemy_4", 8), "brick_smoke": ("brick_smoke", "brick_smoke", 6),
              "puff": ("puff", "puff", 8)}
-    require({p.name for p in folder.iterdir()} == {n+".png" for n in cases}, "Effect family mismatch")
+    require({p.name for p in folder.iterdir()} == ({n+".png" for n in cases} | {"respawn.png"}), "Effect family mismatch")
     for name,(stock, key, scale) in cases.items():
         require(meta[stock] == meta[key], f"{name}: original metadata mismatch")
         d=meta[key]
@@ -451,6 +451,31 @@ def check_faithful_effects(anim, folder, meta):
             if k:
                 require(max(abs(x-y)/k for x,y in zip(*t)) <= 5, f"{name} frame {frame}: palette drift")
     print("PASS 65 faithful crawler, dust and knockout frames retain original anchors, silhouettes and palette")
+    d = meta["respawn"]
+    require(tuple(d[k] for k in ("w","h","frames","ax","ay")) == (64,64,15,32,32),
+            "Respawn must retain the stock layout and anchor")
+    target = folder/"respawn.png"
+    require(png_size(target)==(3840,256), "Expected 15 transparent 4× respawn frames")
+    old, new = png_rgba_rows(anim/"respawn.png"), png_rgba_rows(target)
+    masses = []
+    for f in range(15):
+        reference = [(x,y) for y in range(64) for x in range(64) if old[y][(f*64+x)*4+3]>16]
+        l,t,r,b = min(x for x,y in reference),min(y for x,y in reference),max(x for x,y in reference)+1,max(y for x,y in reference)+1
+        mass = 0
+        for y in range(256):
+            for x in range(256):
+                j = (f*256+x)*4
+                alpha = new[y][j+3]
+                if alpha:
+                    require(l*4<=x<r*4 and t*4<=y<b*4, f"Respawn {f}: art escapes original footprint")
+                    require(new[y][j]==new[y][j+1]==new[y][j+2], f"Respawn {f}: neutral palette changed")
+                    mass += alpha
+        require(mass > 32, f"Respawn {f}: missing frame")
+        masses.append(mass)
+    require(masses == sorted(masses[:7]) + sorted(masses[7:], reverse=True),
+            "Respawn should swell and fade, not pop")
+    print("PASS 15 faithful respawn frames: neutral and original bounds, expanding and fading continuously")
+
 
 
 def check_faithful_worker(anim, folder):

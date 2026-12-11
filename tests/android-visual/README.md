@@ -38,3 +38,24 @@ adb uninstall "$fixture"
 The temporary signing key and package are fixture-only. Never distribute
 this APK as the game or use it to update a player's Android installation.
 For the host route and checkpoint contract, run `bash tests/logic/run.sh`.
+
+## Stage 1 encounter with the original enemy roster
+
+Select the live combat route with:
+
+```sh
+adb shell am instrument -w -e scene combat \
+  it.pryder.explodearena.visualfixture/it.pryder.explodearena.Stage01VisualRun
+```
+
+This keeps all four original crawlers active and seeds their normal patrol
+stream. From the original spawn, the controller walks to an encounter, plants
+a bomb and retreats. It waits for the natural fuse, a crawler hit and the
+defeat effect to finish. A second planted bomb tests the player's KO and
+actual respawn back at the spawn tile. No actors, damage, timers or visual
+effects are injected. Random pickup drops are isolated. This is a scripted
+visual test for one encounter, not a full Stage 1 combat playthrough.
+
+Copy the actual SurfaceView captures with
+`adb exec-out run-as it.pryder.explodearena.visualfixture cat files/Fuse.png`
+(and likewise for Blast, Defeat, After, KO and Respawn).

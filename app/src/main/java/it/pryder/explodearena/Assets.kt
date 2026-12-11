@@ -312,6 +312,14 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
 
     private val stageOneCrawlerPuff by lazy { authoredStageStrip("puff", "deployed/crawler_puff") }
 
+    private val faithfulStageOneRespawn by lazy {
+        authoredStageStrip("respawn", "faithful-effects/respawn", density = 4)
+    }
+
+    internal fun stageRespawn(level: Level, mode: Mode): Anim =
+        if (usesFaithfulStageOne(level, mode)) faithfulStageOneRespawn ?: anim("respawn")
+        else anim("respawn")
+
     private val faithfulBrickDust by lazy { authoredStageStrip("brick_smoke", "faithful-effects/brick_smoke", density = 6) }
 
     // Appearance only: retain the same verified movement clips and existing
