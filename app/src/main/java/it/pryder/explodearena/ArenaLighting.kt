@@ -201,10 +201,19 @@ internal class ArenaLighting(private val level: Level) {
         c.restore()
     }
 
+    /** Skip repeating the same path clip for every actor, bomb and pickup. */
+    fun liveContacts(c: Canvas, draw: () -> Unit) {
+        val restoreTo = c.save()
+        try {
+            c.clipPath(liveContactReceiver)
+            draw()
+        } finally {
+            c.restoreToCount(restoreTo)
+        }
+    }
+
     fun actorContact(c: Canvas, art: Anim, frame: Int, spriteX: Float, spriteY: Float,
                      fallbackY: Float, fallbackRx: Float) {
-        c.save()
-        c.clipPath(liveContactReceiver)
         val foot = art.groundFootprint(frame)
         if (foot == null) {
             contact(c, spriteX, fallbackY, fallbackRx, 2.2f)
@@ -216,19 +225,19 @@ internal class ArenaLighting(private val level: Level) {
             val ry = (foot.radius * .38f).coerceIn(1.45f, 2.25f)
             contact(c, x, y, foot.radius, ry)
         }
-        c.restore()
     }
 
-    /** Props and feet share the live floor mask. A moving bomb or item must
-     * not repaint a static wall, an intact brick, or a closed gate. */
-    fun propContact(c: Canvas, x: Float, y: Float, rx: Float, ry: Float) {
-        c.save()
-        c.clipPath(liveContactReceiver)
+    /** Draw under the liveContacts scope so props never shade solid surfaces. */
+    fun propContact(c: Canvas, x: Float, y: Float, rx: Float, ry: Float) =
         contact(c, x, y, rx, ry)
-        c.restore()
-    }
 
+    @Suppress("DEPRECATION") // EdgeType overload keeps Android 7 compatibility.
     private fun contact(c: Canvas, x: Float, y: Float, rx: Float, ry: Float) {
+        // Cover both penumbra and core plus a conservative antialias margin.
+        // Canvas performs the rejection after the exact stock camera transform.
+        val dx = rx * 1.38f + 3f
+        val dy = ry * 1.22f + 3f
+        if (c.quickReject(x - dx, y - dy, x + dx, y + dy, Canvas.EdgeType.AA)) return
         // Local bounce softens object shadows without detaching their contact edge.
         val bounce = if (lights.isEmpty()) 0 else field.energyAt(x,y)/2
         c.save()

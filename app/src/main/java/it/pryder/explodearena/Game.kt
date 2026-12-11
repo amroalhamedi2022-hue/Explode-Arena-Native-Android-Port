@@ -420,6 +420,8 @@ class Game(
     private val aiRandom by lazy { aiSessionRandom ?: OriginalRandom(rnd.nextInt()) }
     val level = assets.level(levelIndex)
     private val background = assets.backdrop(level)
+    private val drawOrder = ArrayList<Walker>()
+    private val compareDrawY = compareBy<Walker> { it.y }
     private val lighting by lazy { assets.arenaLighting(level, mode) }
     val fighters = mutableListOf<Fighter>()
     val bombs = mutableListOf<Bomb>()
@@ -1415,7 +1417,7 @@ class Game(
         for (cy in 0 until level.gridH) for (cx in 0 until level.gridW)
             if (brickVisibleAt(cx, cy)) level.drawBrick(c, assets.tiles, cx, cy, p)
         light?.illuminate(c)
-        if (light != null) {
+        light?.liveContacts(c) {
             for (b in bombs) light.propContact(c,b.x,b.y+5f,6.2f,2.5f)
             for (a in aliens) if (a.alive) {
                 val clip = OriginalCharacterMotion.enemyMovement(a.creatureType, a.dir, a.visualMoving)
@@ -1477,8 +1479,12 @@ class Game(
             else e.anim.draw(c, frame, e.x, e.y, p)
         }
         // personaggi ordinati per profondità
-        val drawables = (aliens.map { it as Walker } + fighters.filter { !it.out }).sortedBy { it.y }
-        for (w in drawables) {
+        drawOrder.clear()
+        drawOrder.addAll(aliens)
+        for (fighter in fighters) if (!fighter.out) drawOrder.add(fighter)
+        // Stable sorting preserves alien-first draw order for equal y.
+        drawOrder.sortWith(compareDrawY)
+        for (w in drawOrder) {
             if (w is Alien) {
                 val clip = OriginalCharacterMotion.enemyMovement(w.creatureType, w.dir, w.visualMoving)
                 assets.stageEnemyMovement(level, mode, w, clip.asset).draw(c, clip.at(w.visualT), w.x, w.y - OriginalCharacterMotion.enemyYOffset(w.creatureType), light?.material(p,w.x,w.y) ?: p)

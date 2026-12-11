@@ -47,6 +47,7 @@ class TestBackdrop(private val bitmap: Bitmap) {
 
 class ArenaLighting { fun ground(c:Canvas,g:Game) {}
  fun structureContact(c:Canvas,g:Game) {}
+ fun liveContacts(c:Canvas, draw:()->Unit) { draw() }
  fun actorContact(c:Canvas,a:Anim,f:Int,x:Float,y:Float,fy:Float,rx:Float) {}
  fun illuminate(c:Canvas) {}
  fun material(p:Paint,x:Float,y:Float):Paint=p
