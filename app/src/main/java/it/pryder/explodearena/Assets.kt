@@ -258,9 +258,13 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         !previewRedesign && mode == Mode.ADVENTURE && level.index == 1 &&
             level.sourceSha256 == ArenaBrickArt.STAGE02_SHA
 
+    private fun usesFaithfulMeadow(level: Level, mode: Mode): Boolean =
+        !previewRedesign && mode == Mode.ADVENTURE && level.index == 3 &&
+            level.sourceSha256 == ArenaBrickArt.STAGE04_SHA
+
     internal fun usesFaithfulLaterArcade(level: Level, mode: Mode): Boolean =
         usesFaithfulStageTwo(level, mode) || (!previewRedesign && mode == Mode.ADVENTURE &&
-            level.index == 2 && level.sourceSha256 == ArenaBrickArt.STAGE03_SHA)
+            level.index == 2 && level.sourceSha256 == ArenaBrickArt.STAGE03_SHA) || usesFaithfulMeadow(level, mode)
 
     private fun usesFaithfulArcadeArt(level: Level, mode: Mode) =
         usesFaithfulStageOne(level, mode) || usesFaithfulLaterArcade(level, mode)
@@ -273,6 +277,17 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
             Anim(it, strip.width, strip.height, strip.frames, m.getInt("ax"), m.getInt("ay"))
         }
     }
+
+    private fun meadowEnemy(name: String): Anim? {
+        val m = meta.getJSONObject(name)
+        val strip = SpriteStrip(m.getInt("w"), m.getInt("h"), m.getInt("frames"))
+        return hdStrip("anim/hd/arcade04/$name-variant1.png", strip, 8)?.let {
+            Anim(it, strip.width, strip.height, strip.frames, m.getInt("ax"), m.getInt("ay"))
+        }
+    }
+
+    private val paintedMeadowWorm by lazy { meadowEnemy("enemy_5") }
+    private val paintedMeadowBeetle by lazy { meadowEnemy("enemy_10") }
 
     // The stage's authored icon language is atomic. If an atlas is missing
     // or has the wrong frame contract, leave the whole family stock.
@@ -471,6 +486,17 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     }
 
     internal fun stageEnemyMovement(level: Level, mode: Mode, alien: Alien, asset: String): Anim {
+        if (usesFaithfulMeadow(level, mode)) {
+            when {
+                asset == "enemy_5" && alien.creatureType == 5 && alien.creatureVariant == 1 ->
+                    paintedMeadowWorm?.let { return it }
+                asset == "enemy_10" && alien.creatureType == 10 && alien.creatureVariant == 1 ->
+                    paintedMeadowBeetle?.let { return it }
+                asset == "enemy_9" && alien.creatureType == 9 && alien.creatureVariant == 3 &&
+                    OriginalCharacterMotion.enemyAtlas(asset) { "$it.png" in animationFiles } == "alien" ->
+                    paintedStageTwoAlien?.let { return it }
+            }
+        }
         if (usesFaithfulLaterArcade(level, mode) && asset == "enemy_7" &&
             alien.creatureType == 7 && alien.creatureVariant == 3) {
             paintedStageTwoAlien?.let { return it }

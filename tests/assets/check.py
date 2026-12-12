@@ -82,6 +82,10 @@ def check_levels():
         if stage02.is_dir():
             check_stage02_bricks(stage02)
             assets.remove(stage02)
+        stage04 = hd / "lvl003"
+        if stage04.is_dir():
+            check_stage04_materials(stage04)
+            assets.remove(stage04)
         require(not assets, f"Unregistered HD maps: {sorted(p.name for p in assets)}")
 
 
@@ -128,6 +132,32 @@ def check_stage03_bricks():
         rows += exact
     require(rows == 188, "Registered Stage 3 breakable count")
     print("PASS Stage 3 Ultra Texture: 188 independently pinned shared breakables")
+
+
+def check_stage04_materials(folder):
+    raw = (ASSETS / "levels/lvl003.json").read_bytes()
+    d = json.loads(raw)
+    source = (ROOT / "app/src/main/java/it/pryder/explodearena/ArenaBrickArt.kt").read_text()
+    require(f'STAGE04_SHA = "{hashlib.sha256(raw).hexdigest()}"' in source, "Stale Stage 4 binding")
+    require(d["brickLayers"] == [6], "Unexpected Stage 4 breakable layer")
+    l = d["layers"][6]
+    require((l["x"],l["y"]) == (0,0), "Unexpected Stage 4 breakable layer origin")
+    signatures = {(219,220,229,230): "sunstone", (558,559,574,575): "fieldstone"}
+    count = {k: 0 for k in signatures.values()}
+    for i, cell in enumerate(d["grid"]):
+        x,y = i % d["gridW"], i // d["gridW"]
+        sig = tuple(l["tiles"][(2*y+dy)*l["w"]+2*x+dx] for dy in (0,1) for dx in (0,1))
+        require((sig in signatures) == (cell == 2), "Stage 4 source material mask mismatch")
+        if sig in signatures:
+            count[signatures[sig]] += 1
+    require(count == {"sunstone":32,"fieldstone":28}, "Unexpected Stage 4 material counts")
+    require({p.stem for p in folder.glob("*.png")} == set(count), "Unexpected Stage 4 art family")
+    for k in count:
+        p = folder / f"{k}.png"
+        require(png_size(p) == (128,128), f"Stage 4 {k} must be 8×")
+        a = [v for row in png_rgba_rows(p) for v in row[3::4]]
+        require(3000 < sum(v >= 128 for v in a) < 13900, f"Stage 4 {k} lacks stock-style transparency")
+    print("PASS Stage 4 registered 32 sunstone and 28 fieldstone breakables")
 
 
 def check_stage01_bricks(folder):
@@ -979,8 +1009,37 @@ def check_stage02_alien():
     print("PASS Stage 2 enemy_7 variant 3: 32 painted frames, original 24x24 geometry and pivot")
 
 
+def check_stage04_enemies():
+    anim = ASSETS / "anim"
+    meta = json.loads((anim / "meta.json").read_text())
+    keys = ("w","h","frames","ax","ay")
+    for name, original, expected in (
+        ("enemy_5","worm",(16,16,32,8,8)),
+        ("enemy_10","beetle",(16,18,16,8,9)),
+    ):
+        require(tuple(meta[name][k] for k in keys) == expected == tuple(meta[original][k] for k in keys),
+                f"Stage 4 {name} pivot or cycle changed")
+        w,h,frames,_,_ = expected
+        p = anim / f"hd/arcade04/{name}-variant1.png"
+        require(png_size(p) == (w*frames*8,h*8), f"Stage 4 {name} invalid 8× geometry")
+        a,b = png_rgba_rows(anim/f"{original}.png"), png_rgba_rows(p)
+        for f in range(frames):
+            union = overlap = 0
+            for y in range(h):
+                for x in range(f*w,(f+1)*w):
+                    old = a[y][x*4+3] > 128
+                    new = b[y*8+4][(x*8+4)*4+3] > 128
+                    union += old or new
+                    overlap += old and new
+            require(union and overlap / union >= .64, f"Stage 4 {name} pose {f} drift")
+    require(tuple(meta["enemy_9"][k] for k in keys) == tuple(meta["enemy_7"][k] for k in keys) ==
+            tuple(meta["alien"][k] for k in keys), "Stage 4 shared alien atlas geometry diverged")
+    print("PASS Stage 4 worm/beetle: 48 new 8× registered poses and compatible shared alien")
+
+
 if __name__ == "__main__":
     check_stage02_alien()
+    check_stage04_enemies()
     check_stage01_skater()
     check_stage01_girl()
     check_stage01_fatman()

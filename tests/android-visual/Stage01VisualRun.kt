@@ -37,6 +37,7 @@ class Stage01VisualRun : Instrumentation() {
         routeLevel = when (arguments?.getString("scene")) {
             "stage02" -> 1
             "stage03" -> 2
+            "stage04" -> 3
             else -> 0
         }
         combat = arguments?.getString("scene") == "combat"
@@ -96,8 +97,12 @@ class Stage01VisualRun : Instrumentation() {
                 bmp.recycle()
             }
             if (routeLevel > 0) {
-                val enemyCount = if (routeLevel == 1) 8 else 20
-                val gateCount = routeLevel + 2
+                val (enemyCount, gateCount) = when (routeLevel) {
+                    1 -> 8 to 3
+                    2 -> 20 to 4
+                    3 -> 6 to 2
+                    else -> error("No fixture contract for $routeLevel")
+                }
                 val states = linkedMapOf<String, Int>()
                 fun shot(name: String) {
                     states[name] = listOf(game.human.x, game.human.y, game.human.alive, game.human.lives,
@@ -146,6 +151,7 @@ class Stage01VisualRun : Instrumentation() {
                 }
                 repeat(55) { if (game.human.invulnerable > 0f) advance() }
                 var landingCaptured = false
+                var hallCaptured = false
                 fun advanceRoute() {
                     advance()
                     if (routeLevel == 2 && !landingCaptured && !game.roundConcluded &&
@@ -153,15 +159,22 @@ class Stage01VisualRun : Instrumentation() {
                         landingCaptured = true
                         shot("Landing")
                     }
+                    if (routeLevel == 3 && !hallCaptured && !game.roundConcluded &&
+                        game.human.x in 45f..153f && game.human.y in 38f..163f) {
+                        hallCaptured = true
+                        shot("Gate")
+                    }
                 }
                 val (steps, blasts) = driveArcadeCampaignLevel(routeLevel, game, ::advanceRoute) {
-                    shot(if (it == StageRouteFrame.Start) "RouteStart" else it.name)
+                    if (routeLevel != 3 || it != StageRouteFrame.Gate)
+                        shot(if (it == StageRouteFrame.Start) "RouteStart" else it.name)
                 }
                 check(game.keyItems.size == gateCount && game.doors.size == gateCount)
                 val taken = game.keyItems.filter { it.taken }
                 val opened = game.doors.filter { it.open }
                 if (routeLevel == 1) check(taken.size == gateCount && opened.size == gateCount)
                 if (routeLevel == 2) check(landingCaptured && opened.all { door -> taken.any { it.key == door.key } })
+                if (routeLevel == 3) check(hallCaptured && taken.size == 2 && opened.size == 2)
                 finish(Activity.RESULT_OK, Bundle().apply {
                     putString("stream", "STAGE0${routeLevel + 1}_PASS $enemyCount enemies at encounter; Android bomb and menu taps; isolated route $steps tiles, $blasts blasts, ${taken.size} of $gateCount pickups, ${opened.size} of $gateCount gates; $states")
                 })
