@@ -69,8 +69,8 @@ def check_levels():
             geometry = json.loads(raw)
             pw, ph = png_size(candidate)
             w, h = geometry["width"], geometry["height"]
-            require(any((pw, ph) == (w*d, h*d) for d in (2, 3, 4)) and
-                    max(pw, ph) <= 4096 and pw * ph * 4 <= 16 * 1024 * 1024,
+            require(any((pw, ph) == (w*d, h*d) for d in (2, 3, 4, 6, 8)) and
+                    max(pw, ph) <= 4096 and pw * ph * 4 <= 32 * 1024 * 1024,
                     f"{candidate.name}: invalid map raster dimensions")
             with candidate.open("rb") as image:
                 require(image.read(26)[25:26] == bytes([2]), f"{candidate.name}: expected opaque RGB PNG")
@@ -166,9 +166,16 @@ def check_stage04_materials(folder):
     require({p.stem for p in folder.glob("*.png")} == set(count) | {"fieldstone-weathered", "foot-dust", "sunstone-clean", "ground-foreground"}, "Unexpected Stage 4 art family")
     for k in (*count, "fieldstone-weathered", "sunstone-clean"):
         p = folder / f"{k}.png"
-        require(png_size(p) == (128,128), f"Stage 4 {k} must be 8×")
+        edge = 256 if k == "fieldstone-weathered" else 128
+        require(png_size(p) == (edge,edge), f"Stage 4 {k} resolution")
         a = [v for row in png_rgba_rows(p) for v in row[3::4]]
-        require(3000 < sum(v >= 128 for v in a) < 13900, f"Stage 4 {k} lacks stock-style transparency")
+        require(3000 < sum(v >= 128 for v in a) / (edge / 128)**2 < 13900, f"Stage 4 {k} lacks stock-style transparency")
+        if k == "fieldstone-weathered":
+            visible = [i for i, alpha in enumerate(a) if alpha >= 128]
+            xs = [i % edge for i in visible]
+            ys = [i // edge for i in visible]
+            require((min(xs), min(ys), max(xs)+1, max(ys)+1) == (32,32,224,240),
+                    "Fieldstone footprint moved from logical bounds (2,2)-(14,15)")
     require('fieldstone-weathered.png", fieldstone.tiles' in source,
             "Weathered fieldstone must preserve the exact registered source IDs")
     dust = folder / "foot-dust.png"

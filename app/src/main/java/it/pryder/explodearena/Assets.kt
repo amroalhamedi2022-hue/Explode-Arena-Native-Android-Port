@@ -46,6 +46,7 @@ class Anim(val bitmap: Bitmap, val w: Int, val h: Int, val frames: Int, val ax: 
         if (density == 1) return paint
         return upscaledPaint.apply {
             set(paint)
+            isAntiAlias = true
             isFilterBitmap = true
         }
     }

@@ -50,13 +50,22 @@ internal class ArenaBackdrop private constructor(
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true; inScaled = false }
                 assets.open("$base.png").use { BitmapFactory.decodeStream(it, null, bounds) }
                 if (!spec.accepts(bound, bounds.outWidth, bounds.outHeight) || bounds.outMimeType != "image/png") return null
+                val runtime = Runtime.getRuntime()
+                val available = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())
+                val sample = spec.sampleSize(bounds.outWidth, bounds.outHeight, available)
                 assets.open("$base.png").use { source ->
                     BitmapFactory.decodeStream(source, null, BitmapFactory.Options().apply {
                         inScaled = false
+                        inSampleSize = sample
                         inPreferredConfig = Bitmap.Config.ARGB_8888
                     })
                 }?.let { bitmap ->
-                    if (!bitmap.hasAlpha() && spec.accepts(bound, bitmap.width, bitmap.height)) bitmap
+                    if (!bitmap.hasAlpha() && spec.accepts(bound, bitmap.width, bitmap.height)) {
+                        // Only full, opaque images can safely share mip levels.
+                        // Never mix neighboring animation frames or tile edges.
+                        if (bitmap.width >= level.width * 6) bitmap.setHasMipMap(true)
+                        bitmap
+                    }
                     else { bitmap.recycle(); null }
                 }
             } catch (_: IOException) { null }

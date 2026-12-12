@@ -193,6 +193,47 @@ internal class ArenaLighting(
         }
     }
 
+    private val spark = ArenaLightField.Spark()
+    private val ember = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+    private val haze = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = RadialGradient(0f, 0f, 1f, Color.rgb(86, 74, 62), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+    }
+
+    /** Small, local accents, after fire and before actors. No extra bitmap or offscreen layer. */
+    fun embers(c: Canvas, flames: List<Flame>) {
+        var remaining = 6
+        for (i in flames.indices) {
+            val f = flames[i]
+            if (f.kind != "flame_center") continue
+            val x = f.cx*16f + 8f
+            val y = f.cy*16f + 8f
+            if (c.quickReject(x-8f, y-8f, x+8f, y+8f, Canvas.EdgeType.AA)) continue
+            val age = (f.t / Game.FLAME_TIME).coerceIn(0f, 1f)
+            val seed = (f.cx*73) xor (f.cy*151)
+            val restore = c.save()
+            c.clipRect(x-8f, y-8f, x+8f, y+8f)
+            if (age > .42f) {
+                val t = (age-.42f)/.58f
+                haze.alpha = (184f*t*(1f-t)).toInt().coerceIn(0, 46)
+                c.save()
+                c.translate(x + 1.3f*t, y - 3.6f*t)
+                c.scale(3f + t*3f, 2f + t*2f)
+                c.drawCircle(0f, 0f, 1f, haze)
+                c.restore()
+            }
+            for (j in 0..7) {
+                spark.sample(j, seed, age)
+                if (spark.alpha == 0) continue
+                ember.color = if (j % 3 == 0) Color.rgb(255,237,155) else Color.rgb(255,162,54)
+                ember.alpha = spark.alpha
+                ember.strokeWidth = .18f + .24f*(1f-age)
+                c.drawLine(x + spark.x*.9f, y + spark.y*.9f, x + spark.x, y + spark.y, ember)
+            }
+            c.restoreToCount(restore)
+            if (--remaining == 0) break
+        }
+    }
+
     fun illuminate(c: Canvas) {
         if(lights.isNotEmpty()) {
             // Sand and visible stone faces receive the same field. Flame art and

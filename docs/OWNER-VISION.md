@@ -45,3 +45,7 @@ The owner welcomes immersive fullscreen, touch control and HUD improvements. Kee
 4. Expand by material and character family. Finish rare props, audio, menus, results and saved progress. Verify all five modes. Package a signed update after visual and performance review.
 
 Keep stock and candidate gameplay states matched. A passing logic test alone does not approve the artwork. Avoid individual release builds for small adjustments.
+
+### Resolution and surface detail
+
+Prioritize genuinely authored fine detail and antialiasing throughout the game, including characters, scenery, effects, controls and HUD. The owner accepts a larger install and greater rendering cost for visible quality. Keep the high-resolution originals independent of the runtime decode size. Check edges at real play scale and during movement. Treat increased loader limits separately from finished high-resolution artwork.

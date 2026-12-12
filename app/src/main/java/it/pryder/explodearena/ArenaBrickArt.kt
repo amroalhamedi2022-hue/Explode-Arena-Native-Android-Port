@@ -37,6 +37,7 @@ internal class ArenaBrickArt private constructor(
         dest.set(x, y, x + Level.CELL, y + Level.CELL)
         filtered.set(paint)
         filtered.isFilterBitmap = true
+        filtered.isAntiAlias = true
         canvas.drawBitmap(bitmap, null, dest, filtered)
         // Registered living stone only, physically in front of its base; cell bounds
         // protect the adjacent lane and prevent the tuft from covering another prop.
@@ -146,15 +147,17 @@ internal class ArenaBrickArt private constructor(
 
         private fun readBrick(assets: AssetManager, image: String): Bitmap? {
             return try {
+                val edge = if (image.endsWith("/fieldstone-weathered.png")) 256 else PIXELS
                 val bounds = BitmapFactory.Options().apply { inScaled = false; inJustDecodeBounds = true }
                 assets.open(image).use { BitmapFactory.decodeStream(it, null, bounds) }
-                if (bounds.outMimeType != "image/png" || bounds.outWidth != PIXELS || bounds.outHeight != PIXELS) return null
+                if (bounds.outMimeType != "image/png" || bounds.outWidth != edge || bounds.outHeight != edge) return null
                 val options = BitmapFactory.Options().apply { inScaled = false }
                 val bmp = assets.open(image).use { BitmapFactory.decodeStream(it, null, options) } ?: return null
-                if (bmp.width != PIXELS || bmp.height != PIXELS || !bmp.hasAlpha()) {
+                if (bmp.width != edge || bmp.height != edge || !bmp.hasAlpha()) {
                     bmp.recycle()
                     return null
                 }
+                if (edge > PIXELS) bmp.setHasMipMap(true)
                 bmp
             } catch (_: IOException) { null }
         }

@@ -55,6 +55,7 @@ class ArenaLighting { fun ground(c:Canvas,g:Game) {}
  val respondsToSteel = false
  fun drawBrick(c:Canvas,x:Int,y:Int,p:Paint,draw:(Paint)->Unit)=draw(p)
  fun illuminate(c:Canvas) {}
+ fun embers(c:Canvas,flames:List<Flame>) {}
  fun material(p:Paint,x:Float,y:Float):Paint=p
  fun propMaterial(p:Paint,x:Float,y:Float):Paint=p
  fun drawActor(c:Canvas,a:Anim,f:Int,x:Float,y:Float,wx:Float,wy:Float,p:Paint)=a.draw(c,f,x,y,p)

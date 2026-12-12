@@ -18,6 +18,21 @@ internal class ArenaLightField(worldW: Int, worldH: Int) {
             return (35f * remaining * remaining + .5f).toInt()
         }
     }
+    /** Closed-form particle paths, evaluated at animation time, without RNG or a simulation tick. */
+    class Spark {
+        var x = 0f
+        var y = 0f
+        var alpha = 0
+        fun sample(index: Int, seed: Int, age: Float) {
+            val code = (seed xor (index * 173)) and 255
+            val t = ((age - (code and 3)*.024f) * (1.11f + (code ushr 6)*.12f)).coerceIn(0f, 1f)
+            val vx = (if ((index and 1) == 0) -1f else 1f) * (3.4f + (code and 15)*.22f)
+            x = vx*t*(2f-t)
+            y = t*(10f*t - 11f - ((code ushr 3) and 7)*.65f)
+            alpha = (224f * min(1f, t*9f) * (1f-t)*(1f-t)).toInt()
+        }
+    }
+
     data class Light(val x: Float, val y: Float, val radius: Int, val opacity: Int)
     /** Reused by the renderer. Combine visible emitters before displacing the
      * penumbra. The fixed contact core is never translated by this vector. */

@@ -17,6 +17,14 @@ internal fun checkArenaLights() {
     val decay = (0..100).map { ArenaLightField.armPower(it / 100f) }
     check(decay.first() == 35 && decay.last() == 0 && decay[60] > 0)
     check(decay.zipWithNext().all { (a,b) -> a >= b && a-b <= 1 })
+    val spark = ArenaLightField.Spark()
+    for (seed in 0..255) for (i in 0..7) for (frame in 0..100) {
+        spark.sample(i, seed, frame / 100f)
+        check(kotlin.math.abs(spark.x) < 7f && kotlin.math.abs(spark.y) < 7f)
+        check(spark.alpha in 0..224)
+        if (frame == 0 || frame == 100) check(spark.alpha == 0)
+    }
+    println("PASS: 206848 spark samples stay within the center cell and fade to zero")
     val cast = ArenaLightField.Cast()
     m.projectCast(cast, source, 40f, 24f, true, wall)
     check(kotlin.math.abs(cast.x - 2.6f) < .001f)

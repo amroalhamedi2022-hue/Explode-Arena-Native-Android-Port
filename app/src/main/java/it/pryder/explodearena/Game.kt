@@ -1509,6 +1509,7 @@ class Game(
             a.draw(c, (fl.t / FLAME_TIME * a.frames).toInt().coerceAtMost(a.frames - 1),
                 fl.cx * Level.CELL + 8f, fl.cy * Level.CELL + 8f, p)
         }
+        if (flames.isNotEmpty()) light?.embers(c, flames)
         for (e in effects) {
             val frame = e.frame
             if (e.anim === shockwaveAnim) e.anim.draw(c, frame, e.x, e.y, shockwavePaint)
