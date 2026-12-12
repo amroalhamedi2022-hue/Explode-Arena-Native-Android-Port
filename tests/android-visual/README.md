@@ -223,3 +223,18 @@ all three gates, and the exit along the full height of the map. The
 charcoal ground and upper-left silver frame; the 150 exact layer-2
 fieldstones remain dynamic. Preserve the same stock and candidate
 capture names as Stage 8; Gate records the approach to the upper exit.
+
+### Stage 11: steel court and woodland clearing
+
+Run with `-e scene stage11 -e art stock|candidate` (marker `STAGE11_PASS`).
+Compare Spawn, Encounter and Blast with the four original enemies and
+the normal fuse. The independent route isolates enemies and follows both
+key IDs to the upper exit. Center captures the upper steel court. At least
+one of the two key-1 internal gates must open before the key-3 exit.
+
+The stage's unchanged `lvl010.json` binds a separately painted 4× plate.
+The upper steel wall silhouette and the lower clearing retain the original
+layout. Layer 4 binds the new 8× blue steel diamond for 13 cells and the
+shared fieldstone for eight. Verified source atlas families supply the
+crawler, worm and beetle. The five original kind-65 markers have no
+production Adventure renderer in this port and gain no invented art.

@@ -41,6 +41,7 @@ internal class ArenaBrickArt private constructor(
         internal const val STAGE08_SHA = "1b433d773529f4c1ea0ba9d03383cd7b09037410d29ad00b968edd9c0f76acdf"
         internal const val STAGE09_SHA = "30307091b1ca486b320785a90cd9d8f63b0d2b4c2d49351d64784c75bdb4aff1"
         internal const val STAGE10_SHA = "a0502d49fbf4a9bc83c26e613bdf145dea822a44fca94757c9afde19335bf7b9"
+        internal const val STAGE11_SHA = "4feb2d4cff5950e67b603c704f251388a187b90b957caf2110c4c6e94179c958"
         private const val STAGE02_BRICK = "levels/hd/lvl001/brick-faithful.png"
         private const val IMAGE = "levels/hd/lvl000/brick-0751-0752-0766-0767.png"
         private const val FAITHFUL_IMAGE = "levels/hd/lvl000/brick-faithful.png"
@@ -50,6 +51,7 @@ internal class ArenaBrickArt private constructor(
         private val sunstone = Art("levels/hd/lvl003/sunstone.png", intArrayOf(219, 220, 229, 230))
         private val fieldstone = Art("levels/hd/lvl003/fieldstone.png", intArrayOf(558, 559, 574, 575))
         private val slateShard = Art("levels/hd/lvl005/slate-shard.png", intArrayOf(103, 104, 113, 114))
+        private val steelDiamond = Art("levels/hd/lvl010/steel-diamond.png", intArrayOf(1056, 1057, 1066, 1067))
         private val meadow = listOf(sunstone, fieldstone)
 
         fun load(assets: AssetManager, level: Level, brickLayers: Set<Int>,
@@ -66,6 +68,7 @@ internal class ArenaBrickArt private constructor(
                 level.index == 7 && level.sourceSha256 == STAGE08_SHA -> listOf(fieldstone)
                 level.index == 8 && level.sourceSha256 == STAGE09_SHA -> listOf(fieldstone, slateShard)
                 level.index == 9 && level.sourceSha256 == STAGE10_SHA -> listOf(fieldstone)
+                level.index == 10 && level.sourceSha256 == STAGE11_SHA -> listOf(steelDiamond, fieldstone)
                 else -> return null
             }
             val layer = level.layers.getOrNull(brickLayers.singleOrNull() ?: return null) ?: return null

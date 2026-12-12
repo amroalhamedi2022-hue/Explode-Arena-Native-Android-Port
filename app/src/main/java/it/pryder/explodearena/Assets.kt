@@ -280,12 +280,16 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
                 (level.index == 8 && level.sourceSha256 == ArenaBrickArt.STAGE09_SHA) ||
                 (level.index == 9 && level.sourceSha256 == ArenaBrickArt.STAGE10_SHA))
 
+    private fun usesFaithfulSteelCourt(level: Level, mode: Mode): Boolean =
+        !previewRedesign && mode == Mode.ADVENTURE && level.index == 10 &&
+            level.sourceSha256 == ArenaBrickArt.STAGE11_SHA
+
     internal fun usesFaithfulLaterArcade(level: Level, mode: Mode): Boolean =
         usesFaithfulStageTwo(level, mode) || (!previewRedesign && mode == Mode.ADVENTURE &&
             level.index == 2 && level.sourceSha256 == ArenaBrickArt.STAGE03_SHA) ||
             usesFaithfulMeadow(level, mode) || usesFaithfulSlateHalls(level, mode) ||
             usesFaithfulTerracottaMaze(level, mode) || usesFaithfulOrchard(level, mode) ||
-            usesFaithfulGrassKeep(level, mode)
+            usesFaithfulGrassKeep(level, mode) || usesFaithfulSteelCourt(level, mode)
 
     private fun usesFaithfulArcadeArt(level: Level, mode: Mode) =
         usesFaithfulStageOne(level, mode) || usesFaithfulLaterArcade(level, mode)
@@ -510,11 +514,13 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         val meadow = usesFaithfulMeadow(level, mode)
         val slate = usesFaithfulSlateHalls(level, mode)
         val grassKeep = usesFaithfulGrassKeep(level, mode)
+        val steelCourt = usesFaithfulSteelCourt(level, mode)
         fun stockAtlas(name: String) = OriginalCharacterMotion.enemyAtlas(name) { "$it.png" in animationFiles }
-        if ((meadow || usesFaithfulOrchard(level, mode) || grassKeep) && asset == "enemy_5" &&
+        if ((meadow || usesFaithfulOrchard(level, mode) || grassKeep || steelCourt) && asset == "enemy_5" &&
             alien.creatureType == 5 && alien.creatureVariant == 1 && stockAtlas(asset) == "worm")
             paintedMeadowWorm?.let { return it }
-        if (meadow && asset == "enemy_10" && alien.creatureType == 10 && alien.creatureVariant == 1)
+        if ((meadow || steelCourt) && asset == "enemy_10" && alien.creatureType == 10 &&
+            alien.creatureVariant == 1 && stockAtlas(asset) == "beetle")
             paintedMeadowBeetle?.let { return it }
         // The port uses the same stock beetle PNG for these species; each
         // still advances its own original direction, frame and timing table.
