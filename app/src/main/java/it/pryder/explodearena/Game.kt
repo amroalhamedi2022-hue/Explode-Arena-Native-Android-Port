@@ -423,6 +423,19 @@ class Game(
     private val drawOrder = ArrayList<Walker>()
     private val compareDrawY = compareBy<Walker> { it.y }
     private val lighting by lazy { assets.arenaLighting(level, mode, background.authored) }
+    private data class DustPuff(val contact: FootstepDust.Contact, var age: Float = 0f)
+    private val footDustArt by lazy { assets.stageFootDust(level, mode) }
+    private val footDustSampler = FootstepDust()
+    private val dustPuffs = ArrayList<DustPuff>(8)
+    private val footDustPaint by lazy { Paint().apply { isFilterBitmap = true } }
+    internal val visibleFootDustCount: Int get() = dustPuffs.size
+    private fun recordFootDust(f: Fighter, fromX: Float, fromY: Float) {
+        if (f.cpu || footDustArt == null) return
+        footDustSampler.advance(fromX, fromY + 4f, f.x, f.y + 4f, level::isDustyFootContact) {
+            if (dustPuffs.size == 8) dustPuffs.removeAt(0)
+            dustPuffs.add(DustPuff(it))
+        }
+    }
     val fighters = mutableListOf<Fighter>()
     val bombs = mutableListOf<Bomb>()
     val flames = mutableListOf<Flame>()
@@ -672,6 +685,10 @@ class Game(
 
     fun update(dt: Float) {
         if (finished || paused) return
+        if (dustPuffs.isNotEmpty()) {
+            dustPuffs.forEach { it.age += dt }
+            dustPuffs.removeAll { it.age >= .23f }
+        }
         // Dopo il verdetto si animano solo gli effetti già in corso.
         if (endTimer >= 0f) {
             for (f in fighters) if (f.dyingT >= 0f) {
@@ -814,6 +831,7 @@ class Game(
     private fun updateFighter(f: Fighter, dt: Float) {
         if (f.invulnerable > 0f) f.invulnerable -= dt
         if (!f.alive) {
+            if (!f.cpu) footDustSampler.reset()
             if (ctf && f.reappearT >= 0f) {
                 f.reappearT += dt
                 if (f.reappearT >= Original.CTF_REAPPEAR_SECONDS) {
@@ -861,7 +879,10 @@ class Game(
         while (left > 0f && guard++ < 3) {
             if (f.moving) {
                 if (desired >= 0 && desired == (f.dir + 2) % 4) f.reverse()
+                val fromX = f.x
+                val fromY = f.y
                 left = f.advance(left)
+                recordFootDust(f, fromX, fromY)
             } else {
                 val d = if (f.cpu) f.wantDir else desired
                 if (d < 0) { f.animT = 0f; f.updateVisual(left, walking = false); break }
@@ -1436,6 +1457,17 @@ class Game(
             for (b in bonuses) if (b.hidden <= 0f) light.propContact(c,b.cx*16+8f,b.cy*16+12f,4.9f,2.1f)
             for (k in keyItems) if (!k.taken && level.cell(k.cx,k.cy)!=Level.BRICK)
                 light.propContact(c,k.cx*16+8f,k.cy*16+12f,4.4f,1.9f)
+        }
+        if (dustPuffs.isNotEmpty()) {
+            footDustArt?.let { art ->
+                for (puff in dustPuffs) {
+                    val c0 = puff.contact
+                    val f = (1f - puff.age/.23f).coerceIn(0f, 1f)
+                    footDustPaint.alpha = (106f * f * f).toInt()
+                    val drift = puff.age * 7f
+                    art.draw(c, 0, c0.x - c0.dx*drift, c0.y - c0.dy*drift, footDustPaint)
+                }
+            }
         }
         for (bn in bonuses) if (bn.hidden <= 0f) {
             val a = bonusAnims[bn.type] ?: continue

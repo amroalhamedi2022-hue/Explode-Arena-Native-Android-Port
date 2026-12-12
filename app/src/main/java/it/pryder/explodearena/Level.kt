@@ -66,6 +66,24 @@ class Level(
     fun cell(cx: Int, cy: Int): Int =
         if (cx in 0 until gridW && cy in 0 until gridH) grid[cy * gridW + cx] else WALL
 
+    // The meadow's worn courtyard: dry dusty joints, not lawn or timber overlays.
+    internal fun isDustyFootContact(x: Float, y: Float): Boolean {
+        if (sourceSha256 != ArenaBrickArt.STAGE04_SHA || x < 0f || y < 0f ||
+            x >= width || y >= height || cell(x.toInt()/CELL, y.toInt()/CELL) != FREE) return false
+        val base = layers.firstOrNull() ?: return false
+        val raw = base.tileAt((x.toInt()-base.x)/TileSet.TILE, (y.toInt()-base.y)/TileSet.TILE)
+        if (raw < 0 || (raw and 4095) !in 115..206) return false
+        // Another visible layer may cover this floor with timber, raised stone or decoration.
+        for (i in 1 until layers.size) {
+            if (i in brickLayers) continue // collision tests a still-active brick above
+            val layer = layers[i]
+            val lx = x.toInt()-layer.x
+            val ly = y.toInt()-layer.y
+            if (lx >= 0 && ly >= 0 && layer.tileAt(lx/TileSet.TILE, ly/TileSet.TILE) > 0) return false
+        }
+        return true
+    }
+
     fun setCell(cx: Int, cy: Int, v: Int) {
         if (cx in 0 until gridW && cy in 0 until gridH) grid[cy * gridW + cx] = v
     }

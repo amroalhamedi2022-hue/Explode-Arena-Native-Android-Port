@@ -284,3 +284,9 @@ through all three keys and gates. Steel/SteelBase still isolates only steel.
 The freshly painted 4× manifold plate is tied to `lvl013.json` and the 40
 live steel cells reuse the verified exact original diamond identity.
 Identity, palettes, animation and AI logic are unchanged.
+
+### Meadow art benchmark: weathered fieldstone and ground-contact dust
+
+On the owner fork use `stage04 STAGE04_PASS Spawn Encounter Blast Center DustBase StoneBefore StoneAfter Key Gate Finish` with the normal two-pass runner. The original six-enemy opening and unmodified input/route remain separate from the controlled visual checks. On the original courtyard ground, a four-tick real walk emits one puff on the weathered floor, explicitly none on the adjacent grass. Idle exhausts the puff lifetime; the stock pass never emits. Center and DustBase are the same Android SurfaceView state with only the new dust layer toggled. The overlay contributes at most eight short-lived instances and never enters gameplay state.
+
+StoneBefore/After follows one original 558/559/574/575 cell in a controlled legal position: original geometry, a real simulation blast, then after flame decay. The sandstone medallion family and other maps that reuse the older fieldstone are unchanged. This is one materials/effects slice, not approval of the character, fire or overall benchmark, and not a physical-device or release claim.

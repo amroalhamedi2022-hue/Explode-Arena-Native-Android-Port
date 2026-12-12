@@ -25,6 +25,8 @@ sed -i 's/get() = directionalActors \&\& lights.isNotEmpty()/get() = !VisualFixt
 grep -q 'VisualFixtureLoot.disableActorResponse' "$T/src/ArenaLighting.kt"
 grep -q 'VisualFixtureLoot.disableSteelResponse' "$T/src/ArenaLighting.kt"
 grep -q 'VisualFixtureLoot.useStockStageTwoOverlay' "$T/src/Assets.kt"
+sed -i 's/footDustArt?.let { art ->/footDustArt?.takeUnless { VisualFixtureLoot.disableFootDust }?.let { art ->/' "$T/src/Game.kt"
+grep -q 'VisualFixtureLoot.disableFootDust' "$T/src/Game.kt"
 grep -q 'VisualFixtureLoot.useStockStageArt' "$T/src/Level.kt"
 grep -q 'bonusRandom = VisualFixtureLoot.selected' "$T/src/GameView.kt"
 grep -q 'repeat(0)' "$T/src/GameView.kt"

@@ -61,7 +61,7 @@ internal class ArenaBrickArt private constructor(
         private val slateShard = Art("levels/hd/lvl005/slate-shard.png", intArrayOf(103, 104, 113, 114))
         private val steelDiamond = Art("levels/hd/lvl010/steel-diamond.png", intArrayOf(1056, 1057, 1066, 1067))
         private val tealCluster = Art("levels/hd/lvl012/teal-cluster.png", intArrayOf(944, 945, 954, 955))
-        private val meadow = listOf(sunstone, fieldstone)
+        private val meadow = listOf(sunstone, Art("levels/hd/lvl003/fieldstone-weathered.png", fieldstone.tiles))
 
         fun load(assets: AssetManager, level: Level, brickLayers: Set<Int>,
                  previewRedesign: Boolean): ArenaBrickArt? {

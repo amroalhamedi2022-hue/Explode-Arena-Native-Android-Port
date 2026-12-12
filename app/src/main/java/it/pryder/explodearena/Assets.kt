@@ -262,6 +262,16 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         !previewRedesign && mode == Mode.ADVENTURE && level.index == 3 &&
             level.sourceSha256 == ArenaBrickArt.STAGE04_SHA
 
+    private val meadowDust by lazy {
+        val strip = SpriteStrip(12, 8, 1)
+        hdStrip("levels/hd/lvl003/foot-dust.png", strip, 8)?.let {
+            Anim(it, 12, 8, 1, 6, 4)
+        }
+    }
+
+    internal fun stageFootDust(level: Level, mode: Mode): Anim? =
+        if (usesFaithfulMeadow(level, mode)) meadowDust else null
+
     private fun usesFaithfulSlateHalls(level: Level, mode: Mode): Boolean =
         !previewRedesign && mode == Mode.ADVENTURE && level.index == 4 &&
             level.sourceSha256 == ArenaBrickArt.STAGE05_SHA

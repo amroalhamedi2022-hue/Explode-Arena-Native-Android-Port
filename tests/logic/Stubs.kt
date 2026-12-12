@@ -4,6 +4,7 @@ class Anim(val frames:Int=32, val name:String="") { fun draw(c:Canvas,f:Int,x:Fl
 class Obj(val kind:Int,val x:Int,val y:Int,val key:Int=0,val exit:Boolean=false,val id:Int=0,val enemyType:Int=7,val enemyVariant:Int=0,val enemyController:Int=0,val enemyResetPosition:Boolean=false) { val cx get()=x/16; val cy get()=y/16 }
 class Level(val objects:List<Obj>, val gridW:Int=9,val gridH:Int=9, val bonusChance:Int=59) {
  val grid=IntArray(gridW*gridH){if(it%gridW==0 || it%gridW==gridW-1 || it/gridW==0 || it/gridW==gridH-1) WALL else FREE}
+ fun isDustyFootContact(x:Float,y:Float)=false
  fun cell(x:Int,y:Int)=if(x in 0 until gridW && y in 0 until gridH) grid[y*gridW+x] else WALL
  fun setCell(x:Int,y:Int,v:Int){if(x in 0 until gridW && y in 0 until gridH)grid[y*gridW+x]=v}
  fun prerender(t:Any)=Bitmap()
@@ -14,6 +15,7 @@ class Level(val objects:List<Obj>, val gridW:Int=9,val gridH:Int=9, val bonusCha
 class Assets(val fixture:Level, private val enemyAssets: Set<String>? = null) {
  val tiles=Any(); val playerPalettes=List(9){IntArray(16)}
  fun level(i:Int)=fixture
+ fun stageFootDust(l:Level,m:Mode):Anim?=null
  fun arenaLighting(l:Level,m:Mode,authoredBackdrop:Boolean):ArenaLighting?=null
  fun backdrop(level:Level)=TestBackdrop(level.prerender(tiles))
  fun anim(n:String)=Anim(when(n){"shockwave"->5; "ctf_reappear"->9; "puff"->13; "respawn"->15; else->32},n)

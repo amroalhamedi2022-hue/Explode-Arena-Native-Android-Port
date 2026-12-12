@@ -22,6 +22,7 @@ internal object VisualFixtureNoDrops : Random() {
 internal object VisualFixtureLoot {
     var selected: Random = VisualFixtureNoDrops
     var useStockStageArt = false
+    @Volatile var disableFootDust = false
     @Volatile var disableActorResponse = false
     @Volatile var disableSteelResponse = false
     var useStockStageTwoOverlay = false
@@ -200,6 +201,74 @@ class Stage01VisualRun : Instrumentation() {
                 shot("Blast")
                 tap(view.width * .86f, gameH + view.height * .04f)
                 check(game.paused) { "Stage ${routeLevel + 1} menu touch target did not pause the round" }
+
+                if (routeLevel == 3) {
+                    runOnMainSync {
+                        synchronized(lock) {
+                            view.write("aiSessionRandom", OriginalRandom(Stage01CombatDriver.SEED))
+                            view.javaClass.getDeclaredMethod("startGame").let { it.isAccessible = true; it.invoke(view) }
+                            game = view.read("game") as Game
+                        }
+                    }
+                    // Repeat an actual simulation stride on the two original ground materials.
+                    // Positions are controlled only for this capture, not the campaign route.
+                    fun setCell(x: Int, y: Int, expectGround: Boolean) {
+                        synchronized(lock) {
+                            game.setPaused(false)
+                            game.bombs.clear()
+                            game.flames.clear()
+                            game.aliens.clear()
+                            val hero = game.human
+                            check(hero.alive && game.level.cell(x,y) == Level.FREE &&
+                                game.level.cell(x+1,y) == Level.FREE)
+                            hero.cx=x; hero.cy=y; hero.tx=x; hero.ty=y
+                            hero.x=x*16f+8f; hero.y=y*16f+8f
+                            hero.moving=false; hero.wantDir=-1; hero.invulnerable=0f
+                            check(game.level.isDustyFootContact(hero.x,hero.y+4f) ==
+                                (expectGround && !VisualFixtureLoot.useStockStageArt))
+                        }
+                    }
+                    fun stride() {
+                        synchronized(lock) { game.human.startMove(RIGHT) }
+                        repeat(4) { advance() }
+                        check(game.human.visualMoving && game.human.alive)
+                    }
+                    setCell(6, 9, true)
+                    repeat(16) { advance() }
+                    check(game.visibleFootDustCount == 0)
+                    stride()
+                    check(game.visibleFootDustCount == if (VisualFixtureLoot.useStockStageArt) 0 else 1)
+                    shot("Center")
+                    VisualFixtureLoot.disableFootDust = true
+                    try { shot("DustBase") } finally { VisualFixtureLoot.disableFootDust = false }
+                    repeat(40) { advance() }
+                    check(!game.human.visualMoving && game.visibleFootDustCount == 0)
+                    setCell(16, 4, false)
+                    stride()
+                    check(game.visibleFootDustCount == 0)
+
+                    check(game.level.cell(13, 9) == Level.FREE)
+                    synchronized(lock) {
+                        val hero = game.human
+                        hero.cx=13; hero.cy=9; hero.tx=13; hero.ty=9
+                        hero.x=216f; hero.y=152f; hero.moving=false; hero.wantDir=-1
+                    }
+                    advance()
+                    val source = game.level.layers[6]
+                    check(game.level.cell(13,8)==Level.BRICK && source.tileAt(26,16)==558 &&
+                        source.tileAt(27,16)==559 && source.tileAt(26,17)==574 && source.tileAt(27,17)==575)
+                    shot("StoneBefore")
+                    synchronized(lock) {
+                        check(game.level.cell(13,7)==Level.FREE)
+                        game.bombs += Bomb(13,7,null,1).apply { timer=.01f }
+                    }
+                    advance()
+                    check(game.level.cell(13,8)==Level.FREE &&
+                        game.flames.any { it.cx==13 && it.cy==8 })
+                    repeat(48) { advance() }
+                    check(game.flames.isEmpty() && game.level.cell(13,8)==Level.FREE)
+                    shot("StoneAfter")
+                }
 
                 if (routeLevel == 13) {
                     // Controlled renderer encounter, distinct from the unmodified opening above.

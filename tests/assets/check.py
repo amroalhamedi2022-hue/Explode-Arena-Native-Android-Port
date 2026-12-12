@@ -163,13 +163,22 @@ def check_stage04_materials(folder):
         if sig in signatures:
             count[signatures[sig]] += 1
     require(count == {"sunstone":32,"fieldstone":28}, "Unexpected Stage 4 material counts")
-    require({p.stem for p in folder.glob("*.png")} == set(count), "Unexpected Stage 4 art family")
-    for k in count:
+    require({p.stem for p in folder.glob("*.png")} == set(count) | {"fieldstone-weathered", "foot-dust"}, "Unexpected Stage 4 art family")
+    for k in (*count, "fieldstone-weathered"):
         p = folder / f"{k}.png"
         require(png_size(p) == (128,128), f"Stage 4 {k} must be 8×")
         a = [v for row in png_rgba_rows(p) for v in row[3::4]]
         require(3000 < sum(v >= 128 for v in a) < 13900, f"Stage 4 {k} lacks stock-style transparency")
-    print("PASS Stage 4 registered 32 sunstone and 28 fieldstone breakables")
+    require('fieldstone-weathered.png", fieldstone.tiles' in source,
+            "Weathered fieldstone must preserve the exact registered source IDs")
+    dust = folder / "foot-dust.png"
+    require(png_size(dust) == (96,64), "Stage 4 foot dust must be 8x of 12x8")
+    rows = [row[3::4] for row in png_rgba_rows(dust)]
+    a = [v for row in rows for v in row]
+    require(not any([*rows[0], *rows[-1], *(row[0] for row in rows), *(row[-1] for row in rows)]),
+            "Foot dust must have fully transparent outer padding")
+    require(200 < sum(v >= 24 for v in a) < 2100, "Foot dust is empty or no longer a localized soft sprite")
+    print("PASS Stage 4 registered 32 sunstone and 28 weathered fieldstone breakables, bounded foot dust")
 
 
 
