@@ -39,6 +39,7 @@ internal class ArenaBrickArt private constructor(
         internal const val STAGE06_SHA = "526fa9af150f3bb14874f83e59c0e2a4785a0e08d400819402e332f9b1a1f3fb"
         internal const val STAGE07_SHA = "3abc6bcfb0a55378f9e21df3ad72e6d2298a780e2f3145fd1fbf7dd35efe1346"
         internal const val STAGE08_SHA = "1b433d773529f4c1ea0ba9d03383cd7b09037410d29ad00b968edd9c0f76acdf"
+        internal const val STAGE09_SHA = "30307091b1ca486b320785a90cd9d8f63b0d2b4c2d49351d64784c75bdb4aff1"
         private const val STAGE02_BRICK = "levels/hd/lvl001/brick-faithful.png"
         private const val IMAGE = "levels/hd/lvl000/brick-0751-0752-0766-0767.png"
         private const val FAITHFUL_IMAGE = "levels/hd/lvl000/brick-faithful.png"
@@ -47,6 +48,7 @@ internal class ArenaBrickArt private constructor(
         private fun shared(path: String) = listOf(Art(path, intArrayOf(751, 752, 766, 767)))
         private val sunstone = Art("levels/hd/lvl003/sunstone.png", intArrayOf(219, 220, 229, 230))
         private val fieldstone = Art("levels/hd/lvl003/fieldstone.png", intArrayOf(558, 559, 574, 575))
+        private val slateShard = Art("levels/hd/lvl005/slate-shard.png", intArrayOf(103, 104, 113, 114))
         private val meadow = listOf(sunstone, fieldstone)
 
         fun load(assets: AssetManager, level: Level, brickLayers: Set<Int>,
@@ -58,9 +60,10 @@ internal class ArenaBrickArt private constructor(
                 level.index == 3 && level.sourceSha256 == STAGE04_SHA -> meadow
                 level.index == 4 && level.sourceSha256 == STAGE05_SHA -> listOf(sunstone)
                 level.index == 5 && level.sourceSha256 == STAGE06_SHA ->
-                    listOf(Art("levels/hd/lvl005/slate-shard.png", intArrayOf(103, 104, 113, 114)))
+                    listOf(slateShard)
                 level.index == 6 && level.sourceSha256 == STAGE07_SHA -> listOf(fieldstone)
                 level.index == 7 && level.sourceSha256 == STAGE08_SHA -> listOf(fieldstone)
+                level.index == 8 && level.sourceSha256 == STAGE09_SHA -> listOf(fieldstone, slateShard)
                 else -> return null
             }
             val layer = level.layers.getOrNull(brickLayers.singleOrNull() ?: return null) ?: return null

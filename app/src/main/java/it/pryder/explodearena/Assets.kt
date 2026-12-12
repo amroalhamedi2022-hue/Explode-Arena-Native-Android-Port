@@ -275,8 +275,9 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
             level.sourceSha256 == ArenaBrickArt.STAGE07_SHA
 
     private fun usesFaithfulGrassKeep(level: Level, mode: Mode): Boolean =
-        !previewRedesign && mode == Mode.ADVENTURE && level.index == 7 &&
-            level.sourceSha256 == ArenaBrickArt.STAGE08_SHA
+        !previewRedesign && mode == Mode.ADVENTURE &&
+            ((level.index == 7 && level.sourceSha256 == ArenaBrickArt.STAGE08_SHA) ||
+                (level.index == 8 && level.sourceSha256 == ArenaBrickArt.STAGE09_SHA))
 
     internal fun usesFaithfulLaterArcade(level: Level, mode: Mode): Boolean =
         usesFaithfulStageTwo(level, mode) || (!previewRedesign && mode == Mode.ADVENTURE &&

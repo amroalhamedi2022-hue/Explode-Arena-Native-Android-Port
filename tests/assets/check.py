@@ -274,6 +274,29 @@ def check_stage08_shared_art():
     print("PASS Stage 8: 37 exact fieldstones, original gate IDs and shared alien geometry")
 
 
+
+def check_stage09_shared_art():
+    raw = (ASSETS / "levels/lvl008.json").read_bytes()
+    level = json.loads(raw)
+    code = (ROOT / "app/src/main/java/it/pryder/explodearena/ArenaBrickArt.kt").read_text()
+    require(f'STAGE09_SHA = "{hashlib.sha256(raw).hexdigest()}"' in code, "Stale Stage 9 binding")
+    require(level["brickLayers"] == [1], "Stage 9 dynamic layer moved")
+    layer = level["layers"][1]
+    require((layer["x"], layer["y"]) == (0, 0), "Stage 9 layer origin moved")
+    signatures = {(558,559,574,575): 0, (103,104,113,114): 0}
+    for i, cell in enumerate(level["grid"]):
+        x, y = i % level["gridW"], i // level["gridW"]
+        ids = tuple(layer["tiles"][(2*y+dy)*layer["w"]+2*x+dx] for dy in (0,1) for dx in (0,1))
+        require((ids in signatures) == (cell == 2), "Stage 9 breakable mask differs from stock")
+        if ids in signatures:
+            signatures[ids] += 1
+    require(signatures == {(558,559,574,575): 23, (103,104,113,114): 6}, "Stage 9 material counts")
+    keys = sorted(o["key"] for o in level["objects"] if o["kind"] == 68)
+    doors = sorted(o["key"] for o in level["objects"] if o["kind"] == 69)
+    require(keys == [1,2] and doors == [1,2,3], "Original Stage 9 key/door identities changed")
+    print("PASS Stage 9: 23 fieldstones, six slate shards and original gate IDs")
+
+
 def check_stage01_bricks(folder):
     path = folder / "brick-0751-0752-0766-0767.png"
     faithful = folder / "brick-faithful.png"
@@ -1157,6 +1180,7 @@ if __name__ == "__main__":
     check_stage05_shared_art()
     check_stage07_shared_art()
     check_stage08_shared_art()
+    check_stage09_shared_art()
     check_stage01_skater()
     check_stage01_girl()
     check_stage01_fatman()

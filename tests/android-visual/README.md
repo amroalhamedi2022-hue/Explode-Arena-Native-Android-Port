@@ -198,3 +198,16 @@ The opaque 4× keep plate binds only to original `lvl007`. The 37 original
 fieldstones remain dynamic in layer 4, and variant-3 type-6 art is reused
 only with the same original alien sheet and frame geometry. No motion
 schedule, terrain collision or fire art is modified.
+
+## Stage 9 Pillar Court
+
+Select `-e scene stage09 -e art stock|candidate`. The opening asserts all
+six original enemies (four worms, two green aliens), fires one natural
+fuse and verifies bomb and MENU touches. The independent movement
+fixture takes both original keys to the exit, leaving the original
+unmatched key-3 gate locked. Compare both gameplay signatures.
+
+The 4× plate is only loaded for the exact `lvl008` map. Dynamic layer 1
+uses the original 23 fieldstone and six slate shard signatures; two
+previously authored materials are shared without overriding any motion,
+gameplay timing, map collision, or explosion art.
