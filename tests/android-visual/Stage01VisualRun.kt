@@ -257,6 +257,11 @@ class Stage01VisualRun : Instrumentation() {
                     val source = game.level.layers[6]
                     check(game.level.cell(13,8)==Level.BRICK && source.tileAt(26,16)==558 &&
                         source.tileAt(27,16)==559 && source.tileAt(26,17)==574 && source.tileAt(27,17)==575)
+                    val expectedGrass = if (VisualFixtureLoot.useStockStageArt) 0 else 22
+                    check((0 until game.level.gridH).sumOf { y ->
+                        (0 until game.level.gridW).count { x -> game.level.meadowGrassContact(x,y) }
+                    } == expectedGrass)
+                    check(game.level.meadowGrassContact(13,8) == !VisualFixtureLoot.useStockStageArt)
                     shot("StoneBefore")
                     synchronized(lock) {
                         check(game.level.cell(13,7)==Level.FREE)
@@ -268,6 +273,26 @@ class Stage01VisualRun : Instrumentation() {
                     repeat(48) { advance() }
                     check(game.flames.isEmpty() && game.level.cell(13,8)==Level.FREE)
                     shot("StoneAfter")
+                    synchronized(lock) {
+                        val hero = game.human
+                        check(game.level.cell(7,9)==Level.FREE && hero.alive)
+                        hero.cx=7; hero.cy=9; hero.tx=7; hero.ty=9
+                        hero.x=120f; hero.y=152f; hero.moving=false; hero.wantDir=-1
+                    }
+                    check(game.level.cell(5,8)==Level.BRICK && source.tileAt(10,16)==219 &&
+                        source.tileAt(11,16)==220 && source.tileAt(10,17)==229 && source.tileAt(11,17)==230)
+                    check(!game.level.meadowGrassContact(5,8))
+                    shot("BlueBefore")
+                    synchronized(lock) {
+                        check(game.level.cell(5,9)==Level.FREE)
+                        game.bombs += Bomb(5,9,null,1).apply { timer=.01f }
+                    }
+                    advance()
+                    check(game.level.cell(5,8)==Level.FREE &&
+                        game.flames.any { it.cx==5 && it.cy==8 })
+                    repeat(48) { advance() }
+                    check(game.flames.isEmpty() && game.level.cell(5,8)==Level.FREE)
+                    shot("BlueAfter")
                 }
 
                 if (routeLevel == 13) {

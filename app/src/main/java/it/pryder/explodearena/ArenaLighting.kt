@@ -130,6 +130,7 @@ internal class ArenaLighting(
         for (cy in 0 until level.gridH) for (cx in 0 until level.gridW) {
             if (!g.brickVisibleAt(cx, cy)) continue
             if (steelWorks && level.isSteelBrick(cx, cy)) contact(c, cx*16f+9.5f, cy*16f+13.1f, 6.9f, 3.05f)
+            else if (level.meadowGrassContact(cx, cy)) contact(c, cx*16f+8f, cy*16f+13.6f, 5.7f, 2.25f)
             else contact(c, cx*16f+8.75f, cy*16f+11.6f, 6.5f, 3.7f)
         }
         for (door in g.doors) {

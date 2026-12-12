@@ -290,3 +290,19 @@ Identity, palettes, animation and AI logic are unchanged.
 On the owner fork use `stage04 STAGE04_PASS Spawn Encounter Blast Center DustBase StoneBefore StoneAfter Key Gate Finish` with the normal two-pass runner. The original six-enemy opening and unmodified input/route remain separate from the controlled visual checks. On the original courtyard ground, a four-tick real walk emits one puff on the weathered floor, explicitly none on the adjacent grass. Idle exhausts the puff lifetime; the stock pass never emits. Center and DustBase are the same Android SurfaceView state with only the new dust layer toggled. The overlay contributes at most eight short-lived instances and never enters gameplay state.
 
 StoneBefore/After follows one original 558/559/574/575 cell in a controlled legal position: original geometry, a real simulation blast, then after flame decay. The sandstone medallion family and other maps that reuse the older fieldstone are unchanged. This is one materials/effects slice, not approval of the character, fire or overall benchmark, and not a physical-device or release claim.
+
+### Courtyard composition correction
+
+`stage04 STAGE04_PASS Center StoneBefore StoneAfter BlueBefore BlueAfter`
+also checks 22 foreground grass contacts on eligible original fieldstone
+cells (grass base, no fixed overlay). The tuft stays within the stone's
+original cell and disappears with its matching live obstacle; shadow contact
+also stops. Blue/gold blocks remain 32 exact native cell identities; the
+new continuous material art is not applied to the shared later-stage sprite.
+
+`python3 tests/visual-unit/verify_meadow_alignment.py` requires Pillow,
+NumPy and SciPy. It composites stock fixed layers as the runtime does
+without destructibles and compares 16 original layer-7 courtyard landmarks.
+The localized correction restores the authored colors to the original
+landmarks; no level JSON, collider, camera or area outside the courtyard
+region was moved. This does not certify every exterior tree placement.

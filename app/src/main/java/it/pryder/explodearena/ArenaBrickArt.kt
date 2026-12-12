@@ -15,6 +15,8 @@ internal class ArenaBrickArt private constructor(
     private val steelIndex: Int,
     private val width: Int,
     private val height: Int,
+    private val foregroundGrass: Bitmap?,
+    private val grassContacts: BooleanArray,
 ) {
     private val dest = Rect()
     private val filtered = Paint()
@@ -22,6 +24,10 @@ internal class ArenaBrickArt private constructor(
     fun isSteel(cx: Int, cy: Int): Boolean =
         steelIndex >= 0 && cx in 0 until width && cy in 0 until height &&
             cells[cy * width + cx] == steelIndex
+
+    internal fun meadowGrassContact(cx: Int, cy: Int): Boolean =
+        foregroundGrass != null && cx in 0 until width && cy in 0 until height &&
+            grassContacts[cy * width + cx]
 
     fun draw(canvas: Canvas, cx: Int, cy: Int, paint: Paint): Boolean {
         if (cx !in 0 until width || cy !in 0 until height) return false
@@ -32,6 +38,14 @@ internal class ArenaBrickArt private constructor(
         filtered.set(paint)
         filtered.isFilterBitmap = true
         canvas.drawBitmap(bitmap, null, dest, filtered)
+        // Registered living stone only, physically in front of its base; cell bounds
+        // protect the adjacent lane and prevent the tuft from covering another prop.
+        val grass = foregroundGrass
+        if (grass != null && meadowGrassContact(cx, cy)) {
+            val nudge = if (((cx xor cy) and 1) == 0) 1 else 4
+            dest.set(x + nudge, y + 11, x + nudge + 11, y + 16)
+            canvas.drawBitmap(grass, null, dest, filtered)
+        }
         return true
     }
 
@@ -61,7 +75,9 @@ internal class ArenaBrickArt private constructor(
         private val slateShard = Art("levels/hd/lvl005/slate-shard.png", intArrayOf(103, 104, 113, 114))
         private val steelDiamond = Art("levels/hd/lvl010/steel-diamond.png", intArrayOf(1056, 1057, 1066, 1067))
         private val tealCluster = Art("levels/hd/lvl012/teal-cluster.png", intArrayOf(944, 945, 954, 955))
-        private val meadow = listOf(sunstone, Art("levels/hd/lvl003/fieldstone-weathered.png", fieldstone.tiles))
+        private val meadow = listOf(Art("levels/hd/lvl003/sunstone-clean.png", sunstone.tiles),
+            Art("levels/hd/lvl003/fieldstone-weathered.png", fieldstone.tiles))
+        private const val MEADOW_GRASS = "levels/hd/lvl003/ground-foreground.png"
 
         fun load(assets: AssetManager, level: Level, brickLayers: Set<Int>,
                  previewRedesign: Boolean): ArenaBrickArt? {
@@ -101,7 +117,26 @@ internal class ArenaBrickArt private constructor(
                 }
                 bitmaps.add(bitmap)
             }
-            return ArenaBrickArt(bitmaps, matches, materials.indexOf(steelDiamond), level.gridW, level.gridH)
+            val grass = if (materials === meadow) readBrick(assets, MEADOW_GRASS) else null
+            val contacts = if (grass == null) BooleanArray(0) else BooleanArray(matches.size) { i ->
+                if (matches[i] != 1) false // the blue objects are indoors
+                else {
+                    val x = (i % level.gridW) * Level.CELL + 8
+                    val y = (i / level.gridW) * Level.CELL + 14
+                    // Exact source grass base + no decoration above the footprint.
+                    val base = level.layers[0].tileAt(x / TileSet.TILE, y / TileSet.TILE)
+                    base >= 0 && (base and 4095) in 454..545 &&
+                        level.layers.indices.drop(1).none { li ->
+                            if (li in brickLayers) false else {
+                                val l = level.layers[li]
+                                val lx = x - l.x; val ly = y - l.y
+                                lx >= 0 && ly >= 0 && l.tileAt(lx / TileSet.TILE, ly / TileSet.TILE) > 0
+                            }
+                        }
+                }
+            }
+            return ArenaBrickArt(bitmaps, matches, materials.indexOf(steelDiamond), level.gridW, level.gridH,
+                grass, contacts)
         }
 
         private fun readBrick(assets: AssetManager, image: String): Bitmap? {

@@ -163,8 +163,8 @@ def check_stage04_materials(folder):
         if sig in signatures:
             count[signatures[sig]] += 1
     require(count == {"sunstone":32,"fieldstone":28}, "Unexpected Stage 4 material counts")
-    require({p.stem for p in folder.glob("*.png")} == set(count) | {"fieldstone-weathered", "foot-dust"}, "Unexpected Stage 4 art family")
-    for k in (*count, "fieldstone-weathered"):
+    require({p.stem for p in folder.glob("*.png")} == set(count) | {"fieldstone-weathered", "foot-dust", "sunstone-clean", "ground-foreground"}, "Unexpected Stage 4 art family")
+    for k in (*count, "fieldstone-weathered", "sunstone-clean"):
         p = folder / f"{k}.png"
         require(png_size(p) == (128,128), f"Stage 4 {k} must be 8×")
         a = [v for row in png_rgba_rows(p) for v in row[3::4]]
@@ -178,7 +178,15 @@ def check_stage04_materials(folder):
     require(not any([*rows[0], *rows[-1], *(row[0] for row in rows), *(row[-1] for row in rows)]),
             "Foot dust must have fully transparent outer padding")
     require(200 < sum(v >= 24 for v in a) < 2100, "Foot dust is empty or no longer a localized soft sprite")
-    print("PASS Stage 4 registered 32 sunstone and 28 weathered fieldstone breakables, bounded foot dust")
+    require('sunstone-clean.png", sunstone.tiles' in source,
+            "Clean blue stone must preserve original 219/220/229/230")
+    grass = folder / "ground-foreground.png"
+    require(png_size(grass) == (128,128), "Ground foreground atlas requires bounded 8x cell")
+    bands = [row[3::4] for row in png_rgba_rows(grass)]
+    require(not any([*bands[0], *bands[-1], *(r[0] for r in bands), *(r[-1] for r in bands)]),
+            "Foreground grass must have zero alpha outer padding")
+    require(sum(x >= 60 for r in bands for x in r) > 500, "Foreground grass must have visible blades")
+    print("PASS Stage 4 clean blue stone, weathered fieldstone, bounded grass and dust")
 
 
 

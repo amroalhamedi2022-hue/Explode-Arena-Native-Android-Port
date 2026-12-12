@@ -105,6 +105,8 @@ class Level(
     }
 
     /** Only a verified and loaded steel sprite can receive the extra steel glint. */
+    internal fun meadowGrassContact(cx: Int, cy: Int) = brickArt?.meadowGrassContact(cx, cy) == true
+
     internal fun isSteelBrick(cx: Int, cy: Int) = brickArt?.isSteel(cx, cy) == true
 
     /** Disegna un blocco distruttibile (2x2 tile) se la cella lo contiene ancora. */
