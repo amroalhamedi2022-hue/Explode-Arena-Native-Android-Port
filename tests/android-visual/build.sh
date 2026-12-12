@@ -17,6 +17,9 @@ sed -i 's/if (game?.paused != true) { t += dt; screenT += dt }/if (screen != Scr
 # Stock comparison in this fixture only: suppress all SHA-bound art for the comparisons
 # without changing the input JSON or introducing a production flag.
 sed -i 's/ArenaRasterSpec.fingerprint(bytes)).apply/if (VisualFixtureLoot.useStockStageArt) null else ArenaRasterSpec.fingerprint(bytes)).apply/' "$T/src/Level.kt"
+# Stage 2 terrain baseline keeps the verified map art and lighting.
+sed -i 's/!previewRedesign \&\& mode == Mode.ADVENTURE \&\& level.index == 1 \&\&/!VisualFixtureLoot.useStockStageTwoOverlay \&\& !previewRedesign \&\& mode == Mode.ADVENTURE \&\& level.index == 1 \&\&/' "$T/src/Assets.kt"
+grep -q 'VisualFixtureLoot.useStockStageTwoOverlay' "$T/src/Assets.kt"
 grep -q 'VisualFixtureLoot.useStockStageArt' "$T/src/Level.kt"
 grep -q 'bonusRandom = VisualFixtureLoot.selected' "$T/src/GameView.kt"
 grep -q 'repeat(0)' "$T/src/GameView.kt"

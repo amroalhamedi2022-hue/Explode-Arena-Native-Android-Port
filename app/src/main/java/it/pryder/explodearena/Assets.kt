@@ -139,7 +139,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
 
     internal fun stageDoor(level: Level, mode: Mode, horizontal: Boolean): Anim {
         val name = if (horizontal) "door_h" else "door_v"
-        return if (usesFaithfulStageOne(level, mode)) faithfulStageOneDoors[name] ?: anim(name)
+        return if (usesFaithfulArcadeArt(level, mode)) faithfulStageOneDoors[name] ?: anim(name)
         else stageAnim(level, name)
     }
 
@@ -252,6 +252,24 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         !previewRedesign && mode == Mode.ADVENTURE && level.index == 0 &&
             level.sourceSha256 == ArenaBrickArt.STAGE_SHA
 
+    // Stage 2 shares the original identities of classic Adventure actors and
+    // objects, not Stage 1's scenery or any experimental redesign.
+    internal fun usesFaithfulStageTwo(level: Level, mode: Mode): Boolean =
+        !previewRedesign && mode == Mode.ADVENTURE && level.index == 1 &&
+            level.sourceSha256 == ArenaBrickArt.STAGE02_SHA
+
+    private fun usesFaithfulArcadeArt(level: Level, mode: Mode) =
+        usesFaithfulStageOne(level, mode) || usesFaithfulStageTwo(level, mode)
+
+    private val paintedStageTwoAlien by lazy {
+        val name = "enemy_7"
+        val m = meta.getJSONObject(name)
+        val strip = SpriteStrip(m.getInt("w"), m.getInt("h"), m.getInt("frames"))
+        hdStrip("anim/hd/arcade02/enemy_7-variant3.png", strip, 4)?.let {
+            Anim(it, strip.width, strip.height, strip.frames, m.getInt("ax"), m.getInt("ay"))
+        }
+    }
+
     // The stage's authored icon language is atomic. If an atlas is missing
     // or has the wrong frame contract, leave the whole family stock.
     private val faithfulStageOnePickups by lazy {
@@ -268,19 +286,19 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     }
 
     internal fun stageKey(level: Level, mode: Mode): Anim =
-        if (usesFaithfulStageOne(level, mode))
+        if (usesFaithfulArcadeArt(level, mode))
             faithfulStageOnePickups["key"] ?: anim("key")
         else stageAnim(level, "key")
 
     internal fun stageNormalBomb(level: Level, mode: Mode): Anim =
-        if (usesFaithfulStageOne(level, mode))
+        if (usesFaithfulArcadeArt(level, mode))
             faithfulStageOnePickups["bomb"] ?: anim("bomb")
         else anim("bomb")
 
     // Remote and kick share filenames with live bombs in stock. Give their
     // collectibles a separate cache key so reskinning never changes a live bomb.
     internal fun stageBonus(level: Level, mode: Mode, name: String): Anim {
-        if (usesFaithfulStageOne(level, mode) && name in stageOneBonusSprites)
+        if (usesFaithfulArcadeArt(level, mode) && name in stageOneBonusSprites)
             return faithfulStageOnePickups[name] ?: anim(name)
         if (!isFirstArcade(level, mode) || name !in stageOneBonusSprites) return anim(name)
         return cache.getOrPut("arcade01:pickup:$name") {
@@ -302,7 +320,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     }
 
     internal fun stagePlacedBomb(level: Level, mode: Mode, name: String): Anim {
-        if (usesFaithfulStageOne(level, mode) && (name == "bomb_cross" || name == "bomb_kick"))
+        if (usesFaithfulArcadeArt(level, mode) && (name == "bomb_cross" || name == "bomb_kick"))
             return faithfulSpecialBombs[name] ?: anim(name)
         if (!isFirstArcade(level, mode) || (name != "bomb_cross" && name != "bomb_kick")) return anim(name)
         return cache.getOrPut("arcade01:deployed:$name") {
@@ -338,7 +356,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     private fun isStageCrawler(alien: Alien) = alien.creatureType == 4 && alien.creatureVariant == 1
 
     internal fun stageCreaturePuff(level: Level, mode: Mode, alien: Alien): Anim {
-        if (usesFaithfulStageOne(level, mode) && isStageCrawler(alien))
+        if (usesFaithfulArcadeArt(level, mode) && isStageCrawler(alien))
             faithfulCrawler["puff"]?.let { return it }
         if (isFirstArcade(level, mode) && alien.creatureType == 4 && alien.creatureVariant == 1) {
             stageOneCrawlerPuff?.let { return it }
@@ -418,7 +436,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     }
 
     private fun faithfulPlayerArt(level: Level, mode: Mode, fighter: Fighter, asset: String): Anim? {
-        if (!usesFaithfulStageOne(level, mode) || fighter.color !in playerPalettes.indices) return null
+        if (!usesFaithfulArcadeArt(level, mode) || fighter.color !in playerPalettes.indices) return null
         val base = when (fighter.character) {
             "worker" -> faithfulWorker
             "skater" -> faithfulSkater
@@ -449,7 +467,11 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     }
 
     internal fun stageEnemyMovement(level: Level, mode: Mode, alien: Alien, asset: String): Anim {
-        if (usesFaithfulStageOne(level, mode) && isStageCrawler(alien) && asset == "enemy_4")
+        if (usesFaithfulStageTwo(level, mode) && asset == "enemy_7" &&
+            alien.creatureType == 7 && alien.creatureVariant == 3) {
+            paintedStageTwoAlien?.let { return it }
+        }
+        if (usesFaithfulArcadeArt(level, mode) && isStageCrawler(alien) && asset == "enemy_4")
             faithfulCrawler["body"]?.let { return it }
         if (isFirstArcade(level, mode) && alien.creatureType == 4 && alien.creatureVariant == 1 && asset == "enemy_4") {
             stageOneCrawler?.let { return it }

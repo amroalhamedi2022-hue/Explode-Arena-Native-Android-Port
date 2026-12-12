@@ -936,7 +936,32 @@ def check_stage01_fatman():
     print("PASS 80 Fatman idle, directional walk and KO frames: exact silhouettes, palette budget and original pivots")
 
 
+def check_stage02_alien():
+    anim = ASSETS / "anim"
+    meta = json.loads((anim / "meta.json").read_text())
+    geometry = (24, 24, 32, 12, 12)
+    keys = ("w", "h", "frames", "ax", "ay")
+    for name in ("alien", "enemy_7"):
+        require(tuple(meta[name][k] for k in keys) == geometry, "Stage 2 creature atlas geometry changed")
+    path = anim / "hd/arcade02/enemy_7-variant3.png"
+    require(png_size(path) == (3072,96), "Stage 2 alpha atlas must fit a 4096-wide texture")
+    old, new = png_rgba_rows(anim / "alien.png"), png_rgba_rows(path)
+    for frame in range(32):
+        union = overlap = greens = 0
+        for y in range(24):
+            for x in range(frame*24, (frame+1)*24):
+                sr = old[y][x*4:x*4+4]
+                px = new[y*4+2][(x*4+2)*4:(x*4+3)*4]
+                union += sr[3] > 128 or px[3] > 128
+                overlap += sr[3] > 128 and px[3] > 128
+                greens += px[3] > 128 and px[1] > max(px[0], px[2])
+        require(union and overlap / union >= .64 and greens > 75,
+                f"Stage 2 enemy {frame}: directional silhouette or emerald palette drift")
+    print("PASS Stage 2 enemy_7 variant 3: 32 painted frames, original 24x24 geometry and pivot")
+
+
 if __name__ == "__main__":
+    check_stage02_alien()
     check_stage01_skater()
     check_stage01_girl()
     check_stage01_fatman()

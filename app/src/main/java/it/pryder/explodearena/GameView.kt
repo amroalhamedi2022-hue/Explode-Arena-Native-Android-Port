@@ -763,6 +763,10 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     }
 
     private fun drawHud(c: Canvas, g: Game) {
+        if (assets.usesFaithfulStageTwo(g.level, g.mode)) {
+            drawStageTwoHud(c, g)
+            return
+        }
         val faithful = faithfulStageHudLayout
         if (faithful != null && assets.usesFaithfulStageOne(g.level, g.mode)) {
             referenceUi.status(c,g,assets,width.toFloat(),gameH.toFloat())
@@ -808,6 +812,46 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         }
         if (!g.roundConcluded) addButton(w * 0.78f, gameH + height * 0.015f, w * 0.97f, gameH + height * 0.065f, "MENU", Color.rgb(60, 60, 110)) {
             toggleMatchPause()
+        }
+    }
+
+    private fun drawStageTwoHud(c: Canvas, g: Game) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val unit = w / 176f
+        val hero = g.human
+        val row = gameH + h * .011f
+        fill.color = Color.rgb(17, 16, 14)
+        c.drawRect(0f, gameH.toFloat(), w, h, fill)
+        fill.color = Color.rgb(103, 92, 71)
+        c.drawRect(0f, gameH.toFloat(), w, gameH + 2f, fill)
+
+        val labels = if (hero.keys.isEmpty()) "-" else hero.keys.sorted().joinToString(" ")
+        val lives = maxOf(hero.lives, 0)
+        val life = "LIFE".mapIndexed { i, ch -> if (hero.letters[i]) ch else '-' }.joinToString("")
+        val size = minOf(12f * unit, h * .041f).toInt()
+        val iconY = row.toInt()
+        fun icon(a: Anim, x: Float) {
+            val sx = (x * unit).toInt()
+            a.drawIn(c, 0, Rect(sx, iconY, sx + size, iconY + size), pixel)
+        }
+        icon(assets.stageStatusPortrait(g), 5f)
+        icon(assets.stageKey(g.level,g.mode), 48f)
+        icon(assets.stageNormalBomb(g.level,g.mode), 91f)
+        icon(assets.stageBonus(g.level,g.mode,"bonus_fire_normal"), 108f)
+        val k = minOf(unit * .58f, h * .024f / faithfulHudSmall.height)
+        val first = row + size * .32f
+        val second = row + size + 1f
+        faithfulHudSmall.draw(c, "X$lives", 18f*unit, first, k)
+        faithfulHudSmall.draw(c, labels, 62f*unit, first, k)
+        faithfulHudSmall.draw(c, hero.maxBombs.toString(), 103f*unit, first, k)
+        faithfulHudSmall.draw(c, hero.range.toString(), 121f*unit, first, k)
+        faithfulHudSmall.draw(c, "${hero.score}  $life  V${if (hero.speed > Original.BASE_SPEED) 2 else 1}",
+            5f*unit, second, k)
+        if (!g.roundConcluded && !g.paused) {
+            val box = HudBox(w * .78f, gameH + h * .015f, w * .97f, gameH + h * .065f)
+            referenceUi.text(c, box, "MENU")
+            addButton(box.left, box.top, box.right, box.bottom, "", 0) { toggleMatchPause() }
         }
     }
 
@@ -1000,7 +1044,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         val enabled = g.human.alive
         if (r <= 0f) return
 
-        if (faithfulStageHudLayout != null && assets.usesFaithfulStageOne(g.level,g.mode)) {
+        if (faithfulStageHudLayout != null && (assets.usesFaithfulStageOne(g.level,g.mode) || assets.usesFaithfulStageTwo(g.level,g.mode))) {
             val art=if(g.human.remote) assets.stagePlacedBomb(g.level,g.mode,"bomb_cross")
                 else assets.stageNormalBomb(g.level,g.mode)
             referenceUi.stick(c,base,joystick,enabled,assets.stageStatusStickCap)
@@ -1058,7 +1102,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             val top = (bombY - bombR * 2.15f).coerceAtLeast(gameH + height * .08f)
             val bottom = top + bombR * .85f
             val box=HudBox(left,top,right,bottom)
-            val native=skin == null && faithfulStageHudLayout != null && assets.usesFaithfulStageOne(g.level,g.mode)
+            val native=skin == null && faithfulStageHudLayout != null && (assets.usesFaithfulStageOne(g.level,g.mode) || assets.usesFaithfulStageTwo(g.level,g.mode))
             if(native) {
                 val armed=g.bombs.any { it.owner===g.human && it.remote }
                 referenceUi.text(c,box,"DETONATE",active=armed,muted=!armed)

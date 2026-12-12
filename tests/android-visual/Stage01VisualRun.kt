@@ -22,6 +22,7 @@ internal object VisualFixtureNoDrops : Random() {
 internal object VisualFixtureLoot {
     var selected: Random = VisualFixtureNoDrops
     var useStockStageArt = false
+    var useStockStageTwoOverlay = false
 }
 
 class Stage01VisualRun : Instrumentation() {
@@ -39,6 +40,7 @@ class Stage01VisualRun : Instrumentation() {
         combined = arguments?.getString("scene") == "combined"
         routeDelay = arguments?.getString("routeDelay")?.toIntOrNull() ?: 0
         VisualFixtureLoot.useStockStageArt = (combined || stage02) && arguments?.getString("art") == "stock"
+        VisualFixtureLoot.useStockStageTwoOverlay = stage02 && arguments?.getString("art") == "terrain"
         start()
     }
 
@@ -101,7 +103,19 @@ class Stage01VisualRun : Instrumentation() {
                 }
                 check(game.aliens.size == 8)
                 shot("Spawn")
-                game.human.wantBomb = true
+                fun tap(x: Float, y: Float) {
+                    val now = SystemClock.uptimeMillis()
+                    runOnMainSync {
+                        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                            val event = MotionEvent.obtain(now, now, action, x, y, 0)
+                            try { view.onTouchEvent(event) } finally { event.recycle() }
+                        }
+                    }
+                }
+                val gameH = view.read("gameH") as Int
+                val touch = TouchControls.forSurface(view.width.toFloat(),view.height.toFloat(),gameH.toFloat())
+                tap(touch.bomb.x, touch.bomb.y)
+                check(game.human.wantBomb) { "Stage 2 bomb touch did not queue an action" }
                 advance()
                 check(game.bombs.any { it.owner === game.human })
                 shot("Encounter")
@@ -111,6 +125,8 @@ class Stage01VisualRun : Instrumentation() {
                 }
                 check(game.flames.isNotEmpty())
                 shot("Blast")
+                tap(view.width * .86f, gameH + view.height * .04f)
+                check(game.paused) { "Stage 2 menu touch target did not pause the round" }
 
                 // Independent route fixture isolates key/gate geometry from enemy deaths.
                 runOnMainSync {
@@ -129,7 +145,7 @@ class Stage01VisualRun : Instrumentation() {
                 check(game.keyItems.size == 3 && game.keyItems.all { it.taken })
                 check(game.doors.size == 3 && game.doors.all { it.open })
                 finish(Activity.RESULT_OK, Bundle().apply {
-                    putString("stream", "STAGE02_PASS 8 enemies at encounter; isolated route $steps tiles, $blasts blasts; $states")
+                    putString("stream", "STAGE02_PASS 8 enemies at encounter; Android bomb and menu taps; isolated route $steps tiles, $blasts blasts; $states")
                 })
                 return
             }
