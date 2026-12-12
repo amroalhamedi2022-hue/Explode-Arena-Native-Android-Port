@@ -292,13 +292,17 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         !previewRedesign && mode == Mode.ADVENTURE && level.index == 12 &&
             level.sourceSha256 == ArenaBrickArt.STAGE13_SHA
 
+    private fun usesFaithfulManifold(level: Level, mode: Mode) =
+        !previewRedesign && mode == Mode.ADVENTURE && level.index == 13 &&
+            level.sourceSha256 == ArenaBrickArt.STAGE14_SHA
+
     internal fun usesFaithfulLaterArcade(level: Level, mode: Mode): Boolean =
         usesFaithfulStageTwo(level, mode) || (!previewRedesign && mode == Mode.ADVENTURE &&
             level.index == 2 && level.sourceSha256 == ArenaBrickArt.STAGE03_SHA) ||
             usesFaithfulMeadow(level, mode) || usesFaithfulSlateHalls(level, mode) ||
             usesFaithfulTerracottaMaze(level, mode) || usesFaithfulOrchard(level, mode) ||
             usesFaithfulGrassKeep(level, mode) || usesFaithfulSteelCourt(level, mode) || usesFaithfulSteelWorks(level, mode) ||
-            usesFaithfulPipeWorks(level, mode)
+            usesFaithfulPipeWorks(level, mode) || usesFaithfulManifold(level, mode)
 
     private fun usesFaithfulArcadeArt(level: Level, mode: Mode) =
         usesFaithfulStageOne(level, mode) || usesFaithfulLaterArcade(level, mode)
@@ -539,7 +543,8 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         if ((meadow || slate || usesFaithfulTerracottaMaze(level, mode)) && asset == "enemy_9" && alien.creatureType == 9 && alien.creatureVariant == 3 &&
             stockAtlas(asset) == "alien" && stockAtlas("enemy_7") == "alien")
             paintedStageTwoAlien?.let { return it }
-        if ((grassKeep || usesFaithfulSteelWorks(level, mode) || usesFaithfulPipeWorks(level, mode)) && asset == "enemy_6" && alien.creatureType == 6 && alien.creatureVariant == 3 &&
+        if ((grassKeep || usesFaithfulSteelWorks(level, mode) || usesFaithfulPipeWorks(level, mode) ||
+            usesFaithfulManifold(level, mode)) && asset == "enemy_6" && alien.creatureType == 6 && alien.creatureVariant == 3 &&
             stockAtlas(asset) == "alien" && stockAtlas("enemy_7") == "alien")
             paintedStageTwoAlien?.let { return it }
         if (usesFaithfulLaterArcade(level, mode) && asset == "enemy_7" &&
@@ -623,7 +628,10 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         if (previewRedesign || mode != Mode.ADVENTURE) return null
         val stageOne = level.index == 0 && level.sourceSha256 == ArenaBrickArt.STAGE_SHA
         val laterStage = authoredBackdrop && usesFaithfulLaterArcade(level, mode)
-        return if (stageOne || laterStage) ArenaLighting(level, usesFaithfulSteelWorks(level, mode) || usesFaithfulPipeWorks(level, mode)) else null
+        val manifold = usesFaithfulManifold(level, mode)
+        return if (stageOne || laterStage) ArenaLighting(level,
+            usesFaithfulSteelWorks(level, mode) || usesFaithfulPipeWorks(level, mode) || manifold,
+            directionalActors = manifold) else null
     }
     internal fun backdrop(level: Level) = ArenaBackdrop.load(am, level, tiles)
 

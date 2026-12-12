@@ -21,6 +21,8 @@ sed -i 's/ArenaRasterSpec.fingerprint(bytes)).apply/if (VisualFixtureLoot.useSto
 sed -i 's/!previewRedesign \&\& mode == Mode.ADVENTURE \&\& level.index == 1 \&\&/!VisualFixtureLoot.useStockStageTwoOverlay \&\& !previewRedesign \&\& mode == Mode.ADVENTURE \&\& level.index == 1 \&\&/' "$T/src/Assets.kt"
 # QA can disable only the new metal receiver at an otherwise identical tick.
 sed -i 's/get() = steelWorks \&\& lights.isNotEmpty()/get() = !VisualFixtureLoot.disableSteelResponse \&\& steelWorks \&\& lights.isNotEmpty()/' "$T/src/ArenaLighting.kt"
+sed -i 's/get() = directionalActors \&\& lights.isNotEmpty()/get() = !VisualFixtureLoot.disableActorResponse \&\& directionalActors \&\& lights.isNotEmpty()/' "$T/src/ArenaLighting.kt"
+grep -q 'VisualFixtureLoot.disableActorResponse' "$T/src/ArenaLighting.kt"
 grep -q 'VisualFixtureLoot.disableSteelResponse' "$T/src/ArenaLighting.kt"
 grep -q 'VisualFixtureLoot.useStockStageTwoOverlay' "$T/src/Assets.kt"
 grep -q 'VisualFixtureLoot.useStockStageArt' "$T/src/Level.kt"

@@ -22,6 +22,7 @@ internal object VisualFixtureNoDrops : Random() {
 internal object VisualFixtureLoot {
     var selected: Random = VisualFixtureNoDrops
     var useStockStageArt = false
+    @Volatile var disableActorResponse = false
     @Volatile var disableSteelResponse = false
     var useStockStageTwoOverlay = false
 }
@@ -48,6 +49,7 @@ class Stage01VisualRun : Instrumentation() {
             "stage11" -> 10
             "stage12" -> 11
             "stage13" -> 12
+            "stage14" -> 13
             else -> 0
         }
         combat = arguments?.getString("scene") == "combat"
@@ -120,10 +122,11 @@ class Stage01VisualRun : Instrumentation() {
                     10 -> 4 to 3
                     11 -> 5 to 2
                     12 -> 7 to 4
+                    13 -> 12 to 3
                     else -> error("No fixture contract for $routeLevel")
                 }
                 fun isOriginalSteelCell(bx: Int, by: Int): Boolean {
-                    val layer = game.level.layers[if (routeLevel == 11) 4 else 1]
+                    val layer = game.level.layers[when (routeLevel) { 11 -> 4; 12 -> 1; else -> 2 }]
                     val x = bx * 2 - layer.x / TileSet.TILE
                     val y = by * 2 - layer.y / TileSet.TILE
                     return layer.tileAt(x, y) == 1056 && layer.tileAt(x+1, y) == 1057 &&
@@ -170,6 +173,8 @@ class Stage01VisualRun : Instrumentation() {
                         }
                     }
                 }
+                if (routeLevel == 13) check(game.aliens.groupingBy { it.creatureType to it.creatureVariant }.eachCount() ==
+                    mapOf((4 to 1) to 10, (6 to 3) to 2))
                 shot("Spawn")
                 fun tap(x: Float, y: Float) {
                     val now = SystemClock.uptimeMillis()
@@ -195,6 +200,38 @@ class Stage01VisualRun : Instrumentation() {
                 shot("Blast")
                 tap(view.width * .86f, gameH + view.height * .04f)
                 check(game.paused) { "Stage ${routeLevel + 1} menu touch target did not pause the round" }
+
+                if (routeLevel == 13) {
+                    // Controlled renderer encounter, distinct from the unmodified opening above.
+                    // Real movable actors, original floor/walls and real explosion processing.
+                    synchronized(lock) {
+                        game.setPaused(false)
+                        game.bombs.clear()
+                        game.flames.clear()
+                        val player = game.human
+                        val crawler = game.aliens.first { it.creatureType == 4 && it.alive }
+                        fun place(w: Walker, x: Int, y: Int) {
+                            check(game.level.cell(x, y) == Level.FREE)
+                            w.cx=x; w.cy=y; w.tx=x; w.ty=y; w.x=x*16f+8f; w.y=y*16f+8f
+                            w.moving=false
+                        }
+                        place(player, 9, 29)
+                        place(crawler, 8, 29)
+                        player.invulnerable = 0f
+                        player.startMove(DOWN)
+                        crawler.startMove(UP)
+                        check(game.level.cell(7,28) == Level.FREE)
+                        game.bombs += Bomb(7,28,null,1).apply { timer = .01f }
+                    }
+                    advance()
+                    check(game.human.alive && game.human.visualMoving &&
+                        game.aliens.any { it.creatureType == 4 && it.alive && it.visualMoving &&
+                            it.x in 134f..138f && it.y in 468f..473f } &&
+                        game.flames.any { it.kind == "flame_center" && it.cx == 7 && it.cy == 28 })
+                    shot("ActorLight")
+                    VisualFixtureLoot.disableActorResponse = true
+                    try { shot("ActorBase") } finally { VisualFixtureLoot.disableActorResponse = false }
+                }
 
                 // Independent route fixture isolates key/gate geometry from enemy deaths.
                 runOnMainSync {
@@ -228,11 +265,12 @@ class Stage01VisualRun : Instrumentation() {
                             (routeLevel == 9 && game.human.y in 248f..295f) ||
                             (routeLevel == 10 && game.human.y in 65f..82f) ||
                             (routeLevel == 11 && game.human.y in 122f..137f) ||
-                            (routeLevel == 12 && game.human.y < 111f && game.human.x in 154f..307f))) {
+                            (routeLevel == 12 && game.human.y < 111f && game.human.x in 154f..307f) ||
+                            (routeLevel == 13 && game.human.y in 162f..205f))) {
                         centerCaptured = true
                         shot("Center")
                     }
-                    if (routeLevel in 11..12 && !steelCaptured && game.human.alive &&
+                    if (routeLevel in 11..13 && !steelCaptured && game.human.alive &&
                         game.flames.any { it.kind == "flame_center" && it.t < .04f }) {
                         val field = ArenaLightField(game.level.width, game.level.height)
                         val sources = game.flames.filter { it.kind == "flame_center" }.map {
@@ -290,6 +328,8 @@ class Stage01VisualRun : Instrumentation() {
                     taken.map { it.key }.toSet() == setOf(1, 2, 3) && opened.size == gateCount &&
                     opened.any { it.exit && it.key == 2 } &&
                     opened.all { door -> taken.any { it.key == door.key } })
+                if (routeLevel == 13) check(centerCaptured && steelCaptured &&
+                    taken.map { it.key }.sorted() == listOf(1, 2, 3) && opened.size == 3)
                 val label = (routeLevel + 1).toString().padStart(2, '0')
                 finish(Activity.RESULT_OK, Bundle().apply {
                     putString("stream", "STAGE${label}_PASS $enemyCount enemies at encounter; Android bomb and menu taps; isolated route $steps tiles, $blasts blasts, ${taken.size} of $pickupCount pickups, ${opened.size} of $gateCount gates; $states")

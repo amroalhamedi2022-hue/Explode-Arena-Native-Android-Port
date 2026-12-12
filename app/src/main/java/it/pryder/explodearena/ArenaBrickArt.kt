@@ -49,6 +49,7 @@ internal class ArenaBrickArt private constructor(
         internal const val STAGE11_SHA = "4feb2d4cff5950e67b603c704f251388a187b90b957caf2110c4c6e94179c958"
         internal const val STAGE12_SHA = "512bdecbd5577f42d9deb2a1741a58f1e2a998a1737fd00443853f23e80eb41d"
         internal const val STAGE13_SHA = "42e97aacf9902fe1ede889dc576e75c87b20bb052a12136ca911dd7a5045e3f9"
+        internal const val STAGE14_SHA = "62dec709ada8ddae3844da77790e3688600ff05c94d584ceb2375d6246bc2989"
         private const val STAGE02_BRICK = "levels/hd/lvl001/brick-faithful.png"
         private const val IMAGE = "levels/hd/lvl000/brick-0751-0752-0766-0767.png"
         private const val FAITHFUL_IMAGE = "levels/hd/lvl000/brick-faithful.png"
@@ -79,6 +80,7 @@ internal class ArenaBrickArt private constructor(
                 level.index == 10 && level.sourceSha256 == STAGE11_SHA -> listOf(steelDiamond, fieldstone)
                 level.index == 11 && level.sourceSha256 == STAGE12_SHA -> listOf(steelDiamond)
                 level.index == 12 && level.sourceSha256 == STAGE13_SHA -> listOf(steelDiamond, tealCluster)
+                level.index == 13 && level.sourceSha256 == STAGE14_SHA -> listOf(steelDiamond)
                 else -> return null
             }
             val layer = level.layers.getOrNull(brickLayers.singleOrNull() ?: return null) ?: return null

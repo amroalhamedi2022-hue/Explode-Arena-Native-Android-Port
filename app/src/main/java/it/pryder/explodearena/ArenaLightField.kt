@@ -26,6 +26,21 @@ internal class ArenaLightField(worldW: Int, worldH: Int) {
     /** Restrained receiver response from the same occluded field as the sand. */
     fun propGrade(x: Float, y: Float): Int = (energyAt(x, y) / 5).coerceIn(0, 8)
 
+    /** Stronger of the local horizontal/vertical gradients. Three matte
+     * bands plus one axis bit, sampled from the existing occluded field. */
+    fun actorBands(x: Float, y: Float): Int {
+        fun grade(px: Float, py: Float) = ((energyAt(px, py) - 2) / 7).coerceIn(0, 8)
+        val center = grade(x, y)
+        val west = grade(x-4f, y)
+        val east = grade(x+4f, y)
+        val north = grade(x, y-4f)
+        val south = grade(x, y+4f)
+        val vertical = abs(north-south) > abs(west-east)
+        val near = if (vertical) north else west
+        val far = if (vertical) south else east
+        return near or (center shl 4) or (far shl 8) or (if (vertical) 0x1000 else 0)
+    }
+
     /** Four receiver quadrants packed as 4-bit grades. Samples stay inside
      * the tile, so its blocked far face does not inherit the near-face glint. */
     fun steelGrades(cx: Int, cy: Int): Int {

@@ -51,6 +51,14 @@ internal fun checkArenaLights() {
     m.render(emptyList(),receiveFaces=true,blocked=gate)
     check(m.gateGrades(24f,24f,true)==0 && m.propGrade(18f,18f)==0)
     check(m.steelGrades(1,1)==0)
+    m.render(listOf(ArenaLightField.Light(8f,24f,48,73)),receiveFaces=true){_,_->false}
+    val actor = m.actorBands(28f,24f)
+    check((actor and 15) > ((actor ushr 8) and 15))
+    m.render(listOf(ArenaLightField.Light(8f,24f,48,73)),receiveFaces=true,blocked=wall)
+    check((m.actorBands(40f,24f) and 0xfff) == 0)
+    m.render(emptyList(),receiveFaces=true){_,_->false}
+    check(m.actorBands(28f,24f)==0)
+    println("PASS actor diffuse gradient: facing side, wall occlusion and unlit fallback")
     println("PASS directional steel receivers: near face, wall occlusion and unlit fallback")
     println("PASS warm prop receiver grades, near/far gate faces, open passage and unlit fallback")
     println("PASS 2D light falloff, occlusion, corner blocking, max intensity and complete cleanup")

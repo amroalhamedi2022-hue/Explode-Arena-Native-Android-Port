@@ -268,3 +268,19 @@ layer resolves 43 exact steel diamonds and 33 separate matte teal clusters.
 The fixture verifies that the renderer classifies every occupied breakable
 from its exact stock identity, and the latter family never uses the
 directional steel reflection.
+
+### Stage 14: blue manifold and animated receivers
+
+Select `-e scene stage14 -e art stock|candidate` (marker `STAGE14_PASS`).
+The original 12-enemy opening is exercised separately. A controlled
+renderer encounter places the Worker and one existing crawler on legal
+cells beside a real detonating bomb, advances genuine animation poses,
+and captures ActorLight/ActorBase at the same simulation tick. ActorBase
+suppresses only the new directional actor shading and cast-shadow shift,
+leaving the old contact core, diffuse scene light and all art in place.
+The route resets the level, isolates enemies and reaches the original exit
+through all three keys and gates. Steel/SteelBase still isolates only steel.
+
+The freshly painted 4× manifold plate is tied to `lvl013.json` and the 40
+live steel cells reuse the verified exact original diamond identity.
+Identity, palettes, animation and AI logic are unchanged.

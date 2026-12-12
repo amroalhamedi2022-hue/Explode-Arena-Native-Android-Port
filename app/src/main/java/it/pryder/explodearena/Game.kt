@@ -1491,7 +1491,11 @@ class Game(
         for (w in drawOrder) {
             if (w is Alien) {
                 val clip = OriginalCharacterMotion.enemyMovement(w.creatureType, w.dir, w.visualMoving)
-                assets.stageEnemyMovement(level, mode, w, clip.asset).draw(c, clip.at(w.visualT), w.x, w.y - OriginalCharacterMotion.enemyYOffset(w.creatureType), light?.material(p,w.x,w.y) ?: p)
+                val art = assets.stageEnemyMovement(level, mode, w, clip.asset)
+                val frame = clip.at(w.visualT)
+                val spriteY = w.y - OriginalCharacterMotion.enemyYOffset(w.creatureType)
+                if (light == null) art.draw(c, frame, w.x, spriteY, p)
+                else light.drawActor(c, art, frame, w.x, spriteY, w.x, w.y, p)
             } else if (w is Fighter) {
                 if (!w.alive) {
                     if (ctf && w.reappearT >= 0f) {
@@ -1505,7 +1509,10 @@ class Game(
                 }
                 if (fighterVisible(w)) {
                     val clip = OriginalCharacterMotion.movement(w.character, w.dir, w.visualMoving)
-                    assets.fighterMovement(level, mode, w, clip.asset).draw(c, clip.at(w.visualT), w.x, w.spriteY, light?.material(p,w.x,w.y) ?: p)
+                    val art = assets.fighterMovement(level, mode, w, clip.asset)
+                    val frame = clip.at(w.visualT)
+                    if (light == null) art.draw(c, frame, w.x, w.spriteY, p)
+                    else light.drawActor(c, art, frame, w.x, w.spriteY, w.x, w.y, p)
                 }
                 w.carrying?.let { b -> assets.tintedAnim("flag", teamColor[b.team]).draw(c, Original.ctfFlagFrame(b.t, w.dir), w.x + 4f, w.y - 14f, p) }
             }

@@ -426,6 +426,28 @@ def check_stage13_materials(folder):
     print("PASS Stage 13: 43 steel diamonds, 33 matte teal clusters and unchanged gates")
 
 
+def check_stage14_steel():
+    raw = (ASSETS / "levels/lvl013.json").read_bytes()
+    level = json.loads(raw)
+    code = (ROOT / "app/src/main/java/it/pryder/explodearena/ArenaBrickArt.kt").read_text()
+    require(f'STAGE14_SHA = "{hashlib.sha256(raw).hexdigest()}"' in code, "Stale Stage 14 map binding")
+    require(level["brickLayers"] == [2], "Stage 14 dynamic layer moved")
+    layer = level["layers"][2]
+    require((layer["x"], layer["y"]) == (0, 0), "Stage 14 layer origin moved")
+    amount = 0
+    for i, cell in enumerate(level["grid"]):
+        x, y = i % level["gridW"], i // level["gridW"]
+        sig = tuple(layer["tiles"][(2*y+dy)*layer["w"]+2*x+dx] for dy in (0,1) for dx in (0,1))
+        match = sig == (1056,1057,1066,1067)
+        require(match == (cell == 2), "Stage 14 original steel mask drift")
+        amount += match
+    require(amount == 40, "Stage 14 steel count")
+    require(sorted(o["key"] for o in level["objects"] if o["kind"] == 68) == [1,2,3] and
+            sorted((o["key"],o["exit"]) for o in level["objects"] if o["kind"] == 69) == [(1,0),(2,0),(3,1)],
+            "Stage 14 gate identities changed")
+    print("PASS Stage 14: 40 registered steel cells and three original keyed gates")
+
+
 def check_stage01_bricks(folder):
     path = folder / "brick-0751-0752-0766-0767.png"
     faithful = folder / "brick-faithful.png"
@@ -1312,6 +1334,7 @@ if __name__ == "__main__":
     check_stage09_shared_art()
     check_stage10_shared_art()
     check_stage12_steel()
+    check_stage14_steel()
     check_stage01_skater()
     check_stage01_girl()
     check_stage01_fatman()

@@ -16,6 +16,7 @@ import android.graphics.Shader
 internal class ArenaLighting(
     private val level: Level,
     private val steelWorks: Boolean = false,
+    private val directionalActors: Boolean = false,
 ) {
     private val field = ArenaLightField(level.width,level.height)
     private val bitmap = Bitmap.createBitmap(field.width,field.height,Bitmap.Config.ARGB_8888)
@@ -193,6 +194,43 @@ internal class ArenaLighting(
         return litPaint
     }
 
+    private val actorsReact: Boolean get() = directionalActors && lights.isNotEmpty()
+
+    /**
+     * Keep the same frame, sprite alpha, anchor and depth ordering. The bands
+     * reflect only the local gradient, not a full-sprite specular white wash.
+     */
+    fun drawActor(c: Canvas, a: Anim, frame: Int, sx: Float, sy: Float,
+                  wx: Float, wy: Float, p: Paint) {
+        if (!actorsReact) { a.draw(c, frame, sx, sy, material(p, wx, wy)); return }
+        val bands = field.actorBands(wx, wy)
+        val first = bands and 15
+        val middle = (bands ushr 4) and 15
+        val last = (bands ushr 8) and 15
+        fun draw(grade: Int) {
+            if (grade == 0) a.draw(c, frame, sx, sy, p)
+            else {
+                litPaint.set(p)
+                litPaint.colorFilter = materialGrades[grade]
+                a.draw(c, frame, sx, sy, litPaint)
+            }
+        }
+        if (first == middle && middle == last) { draw(middle); return }
+        val vertical = (bands and 0x1000) != 0
+        val x = (sx-a.ax).toInt().toFloat()
+        val y = (sy-a.ay).toInt().toFloat()
+        val end = if (vertical) a.h else a.w
+        for (band in 0..2) {
+            val from = (end * band / 3).toFloat()
+            val to = (end * (band + 1) / 3).toFloat()
+            val save = c.save()
+            if (vertical) c.clipRect(x, y+from, x+a.w, y+to)
+            else c.clipRect(x+from, y, x+to, y+a.h)
+            draw((bands ushr (band * 4)) and 15)
+            c.restoreToCount(save)
+        }
+    }
+
     private fun propPaint(p: Paint, grade: Int): Paint {
         if (grade == 0) return p
         litPaint.set(p)
@@ -247,14 +285,14 @@ internal class ArenaLighting(
                      fallbackY: Float, fallbackRx: Float) {
         val foot = art.groundFootprint(frame)
         if (foot == null) {
-            contact(c, spriteX, fallbackY, fallbackRx, 2.2f)
+            contact(c, spriteX, fallbackY, fallbackRx, 2.2f, actorsReact)
         } else {
             // Snap to the sprite's actual destination before projecting; using
             // the unsnapped mover position can detach the boot by one pixel.
             val x = (spriteX - art.ax).toInt() + foot.x
             val y = (spriteY - art.ay).toInt() + foot.y
             val ry = (foot.radius * .38f).coerceIn(1.45f, 2.25f)
-            contact(c, x, y, foot.radius, ry)
+            contact(c, x, y, foot.radius, ry, actorsReact)
         }
     }
 
@@ -263,17 +301,36 @@ internal class ArenaLighting(
         contact(c, x, y, rx, ry)
 
     @Suppress("DEPRECATION") // EdgeType overload keeps Android 7 compatibility.
-    private fun contact(c: Canvas, x: Float, y: Float, rx: Float, ry: Float) {
+    private fun contact(c: Canvas, x: Float, y: Float, rx: Float, ry: Float, directed: Boolean = false) {
         // Cover both penumbra and core plus a conservative antialias margin.
         // Canvas performs the rejection after the exact stock camera transform.
-        val dx = rx * 1.38f + 3f
-        val dy = ry * 1.22f + 3f
+        val dx = rx * 1.38f + if (directed) 6f else 3f
+        val dy = ry * 1.22f + if (directed) 6f else 3f
         if (c.quickReject(x - dx, y - dy, x + dx, y + dy, Canvas.EdgeType.AA)) return
         // Local bounce softens object shadows without detaching their contact edge.
         val bounce = if (lights.isEmpty()) 0 else field.energyAt(x,y)/2
         c.save()
         // Broad cast penumbra, then core directly beneath the object's footing.
-        c.translate(x+2.6f,y+1.5f)
+        var shadeX = 2.6f
+        var shadeY = 1.5f
+        if (directed && bounce > 3) {
+            var bestStrength = 0f
+            for (source in lights) {
+                val vx = x - source.x
+                val vy = y - source.y
+                val d2 = vx * vx + vy * vy
+                if (d2 <= 1f || d2 >= source.radius * source.radius) continue
+                val falloff = 1f - d2 / (source.radius * source.radius)
+                val strength = source.opacity * falloff * falloff
+                if (strength <= bestStrength || !field.visible(source.x, source.y, x, y, ::blocked)) continue
+                bestStrength = strength
+                val reach = (2.2f + strength * .05f).coerceAtMost(5.5f)
+                val scale = reach / kotlin.math.sqrt(d2)
+                shadeX = vx * scale
+                shadeY = vy * scale
+            }
+        }
+        c.translate(x+shadeX,y+shadeY)
         c.scale(rx*1.38f,ry*1.22f)
         shadow.alpha=170-bounce
         c.drawCircle(0f,0f,1f,shadow)
