@@ -183,3 +183,18 @@ stock and candidate from the same scratch APK and verifies the checkpoint
 signatures and PNG headers. If a test fails, inspect the numbered logs;
 use a rebuilt scratch APK and a fresh `request`, or `touch "$out/halt"`
 while idle to stop. The runner does not sign or produce a public release.
+
+## Stage 8 grass keep
+
+Select `-e scene stage08 -e art stock|candidate`. The opening retains the
+original three worms and one green alien, and sends Android bomb and MENU
+touches. The separate enemy-isolated route goes to the real exit and
+leaves the original unused key-3 door locked. There are three physical
+keys but only two distinct IDs; the fixture verifies that each opened
+door matches an actual collected key, not that the player opens every
+door. Compare the captured gameplay signatures between both art modes.
+
+The opaque 4× keep plate binds only to original `lvl007`. The 37 original
+fieldstones remain dynamic in layer 4, and variant-3 type-6 art is reused
+only with the same original alien sheet and frame geometry. No motion
+schedule, terrain collision or fire art is modified.

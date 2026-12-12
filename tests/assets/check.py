@@ -246,6 +246,34 @@ def check_stage07_shared_art():
     print("PASS Stage 7: 14 exact fieldstone cells and original shared worm variant")
 
 
+
+def check_stage08_shared_art():
+    raw = (ASSETS / "levels/lvl007.json").read_bytes()
+    level = json.loads(raw)
+    code = (ROOT / "app/src/main/java/it/pryder/explodearena/ArenaBrickArt.kt").read_text()
+    require(f'STAGE08_SHA = "{hashlib.sha256(raw).hexdigest()}"' in code, "Stale Stage 8 map binding")
+    require(level["brickLayers"] == [4], "Keep dynamic layer moved")
+    layer = level["layers"][4]
+    require((layer["x"], layer["y"]) == (0, 0), "Keep dynamic layer origin moved")
+    count = 0
+    for i, cell in enumerate(level["grid"]):
+        x, y = i % level["gridW"], i // level["gridW"]
+        ids = tuple(layer["tiles"][(2*y+dy)*layer["w"]+2*x+dx] for dy in (0,1) for dx in (0,1))
+        exact = ids == (558,559,574,575)
+        require(exact == (cell == 2), "Keep fieldstone footprint differs from stock")
+        count += exact
+    require(count == 37, "Keep fieldstone count")
+    keys = sorted(o["key"] for o in level["objects"] if o["kind"] == 68)
+    doors = sorted(o["key"] for o in level["objects"] if o["kind"] == 69)
+    require(keys == [1,2,2] and doors == [1,2,2,3], "Original Stage 8 key/door identities changed")
+    a = ASSETS / "anim"
+    meta = json.loads((a / "meta.json").read_text())
+    require(not any((a/f"{name}.png").is_file() for name in ("enemy_6","enemy_7")) and
+            (a/"alien.png").is_file() and meta["enemy_6"] == meta["enemy_7"] == meta["alien"],
+            "Stage 8 enemy no longer shares stock alien geometry")
+    print("PASS Stage 8: 37 exact fieldstones, original gate IDs and shared alien geometry")
+
+
 def check_stage01_bricks(folder):
     path = folder / "brick-0751-0752-0766-0767.png"
     faithful = folder / "brick-faithful.png"
@@ -1128,6 +1156,7 @@ if __name__ == "__main__":
     check_stage04_enemies()
     check_stage05_shared_art()
     check_stage07_shared_art()
+    check_stage08_shared_art()
     check_stage01_skater()
     check_stage01_girl()
     check_stage01_fatman()
