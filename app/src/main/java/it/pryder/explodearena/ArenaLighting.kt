@@ -66,6 +66,9 @@ internal class ArenaLighting(
     private val bounds = RectF(0f,0f,field.width*ArenaLightField.SAMPLE.toFloat(),
         field.height*ArenaLightField.SAMPLE.toFloat())
     private val lights = ArrayList<ArenaLightField.Light>(ArenaLightField.MAX_LIGHTS)
+    private val renderedLights = ArrayList<ArenaLightField.Light>(ArenaLightField.MAX_LIGHTS)
+    private var previousFlames = 0
+    private var previousBombs = 0
     private val lightPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
         xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
     }
@@ -73,6 +76,8 @@ internal class ArenaLighting(
         shader = RadialGradient(0f,0f,1f,intArrayOf(Color.argb(166,25,16,10),
             Color.argb(82,34,22,15),Color.TRANSPARENT),floatArrayOf(0f,.48f,1f),Shader.TileMode.CLAMP)
     }
+    private val cast = ArenaLightField.Cast()
+    private val blocker: (Int, Int) -> Boolean = ::blocked
     private var drawTick = -1
 
     private fun blocked(x: Int, y: Int): Boolean =
@@ -94,7 +99,9 @@ internal class ArenaLighting(
         }
         c.drawBitmap(ambient,null,bounds,filtered)
         val tick=(g.time*16f).toInt()
-        if(drawTick!=tick || changed) {
+        if (drawTick != tick || changed || g.flames.size != previousFlames || g.bombs.size != previousBombs) {
+            previousFlames = g.flames.size
+            previousBombs = g.bombs.size
             lights.clear()
             for (flame in g.flames) {
                 if (flame.kind!="flame_center") continue
@@ -102,22 +109,33 @@ internal class ArenaLighting(
                 if(p>.1f) lights.add(ArenaLightField.Light(flame.cx*16+8f,flame.cy*16+8f,49,(73*p).toInt()))
                 if(lights.size==ArenaLightField.MAX_LIGHTS) break
             }
-            // Smaller emitters along the active arms add a soft local bloom
-            // outside the sprite. They use the same occlusion and maximum
-            // blend, so intersections can't stack and bleach the fire.
-            for (flame in g.flames) {
-                if(lights.size==ArenaLightField.MAX_LIGHTS) break
-                if(flame.kind=="flame_center") continue
-                val p=(1f-flame.t/.44f).coerceIn(0f,1f)
-                if(p>.22f) lights.add(ArenaLightField.Light(flame.cx*16+8f,flame.cy*16+8f,26,(35*p).toInt()))
+            // Reserve reach in all directions before filling the connectors.
+            // Otherwise one long arm can consume the remaining light budget.
+            for (pass in 0..1) {
+                if (lights.size == ArenaLightField.MAX_LIGHTS) break
+                for (flame in g.flames) {
+                    if (flame.kind == "flame_center") continue
+                    val connector = flame.kind == "flame_v" || flame.kind == "flame_h"
+                    if (connector != (pass == 1)) continue
+                    val power = ArenaLightField.armPower(flame.t / Game.FLAME_TIME)
+                    if (power == 0) continue
+                    lights.add(ArenaLightField.Light(flame.cx*16+8f, flame.cy*16+8f, 26, power))
+                    if (lights.size == ArenaLightField.MAX_LIGHTS) break
+                }
             }
             for (bomb in g.bombs) {
                 if(lights.size==ArenaLightField.MAX_LIGHTS) break
                 if(!bomb.remote) lights.add(ArenaLightField.Light(bomb.x,bomb.y,29,40))
             }
-            if(lights.isNotEmpty()) {
-                field.render(lights,receiveFaces=true,blocked=::blocked)
-                bitmap.setPixels(field.pixels,0,field.width,0,0,field.width,field.height)
+            // Reuse the field for stationary emitters. Invalidate on every
+            // occluder change, including doors moving while no lights exist.
+            if (changed || renderedLights != lights) {
+                renderedLights.clear()
+                for (i in lights.indices) renderedLights.add(lights[i])
+                if (lights.isNotEmpty()) {
+                    field.render(lights, receiveFaces = true, blocked = blocker)
+                    bitmap.setPixels(field.pixels,0,field.width,0,0,field.width,field.height)
+                }
             }
             drawTick=tick
         }
@@ -129,9 +147,9 @@ internal class ArenaLighting(
         c.clipPath(groundReceiver)
         for (cy in 0 until level.gridH) for (cx in 0 until level.gridW) {
             if (!g.brickVisibleAt(cx, cy)) continue
-            if (steelWorks && level.isSteelBrick(cx, cy)) contact(c, cx*16f+9.5f, cy*16f+13.1f, 6.9f, 3.05f)
-            else if (level.meadowGrassContact(cx, cy)) contact(c, cx*16f+8f, cy*16f+13.6f, 5.7f, 2.25f)
-            else contact(c, cx*16f+8.75f, cy*16f+11.6f, 6.5f, 3.7f)
+            if (steelWorks && level.isSteelBrick(cx, cy)) contact(c, cx*16f+9.5f, cy*16f+13.1f, 6.9f, 3.05f, actorsReact, solid = true)
+            else if (level.meadowGrassContact(cx, cy)) contact(c, cx*16f+8f, cy*16f+13.6f, 5.7f, 2.25f, actorsReact, solid = true)
+            else contact(c, cx*16f+8.75f, cy*16f+11.6f, 6.5f, 3.7f, actorsReact, solid = true)
         }
         for (door in g.doors) {
             val x = door.cx*16f+8f
@@ -299,10 +317,10 @@ internal class ArenaLighting(
 
     /** Draw under the liveContacts scope so props never shade solid surfaces. */
     fun propContact(c: Canvas, x: Float, y: Float, rx: Float, ry: Float) =
-        contact(c, x, y, rx, ry)
+        contact(c, x, y, rx, ry, actorsReact)
 
     @Suppress("DEPRECATION") // EdgeType overload keeps Android 7 compatibility.
-    private fun contact(c: Canvas, x: Float, y: Float, rx: Float, ry: Float, directed: Boolean = false) {
+    private fun contact(c: Canvas, x: Float, y: Float, rx: Float, ry: Float, directed: Boolean = false, solid: Boolean = false) {
         // Cover both penumbra and core plus a conservative antialias margin.
         // Canvas performs the rejection after the exact stock camera transform.
         val dx = rx * 1.38f + if (directed) 6f else 3f
@@ -314,22 +332,10 @@ internal class ArenaLighting(
         // Broad cast penumbra, then core directly beneath the object's footing.
         var shadeX = 2.6f
         var shadeY = 1.5f
-        if (directed && bounce > 3) {
-            var bestStrength = 0f
-            for (source in lights) {
-                val vx = x - source.x
-                val vy = y - source.y
-                val d2 = vx * vx + vy * vy
-                if (d2 <= 1f || d2 >= source.radius * source.radius) continue
-                val falloff = 1f - d2 / (source.radius * source.radius)
-                val strength = source.opacity * falloff * falloff
-                if (strength <= bestStrength || !field.visible(source.x, source.y, x, y, ::blocked)) continue
-                bestStrength = strength
-                val reach = (2.2f + strength * .05f).coerceAtMost(5.5f)
-                val scale = reach / kotlin.math.sqrt(d2)
-                shadeX = vx * scale
-                shadeY = vy * scale
-            }
+        if (directed && lights.isNotEmpty()) {
+            field.projectCast(cast, lights, x, y, solid, blocker)
+            shadeX = cast.x
+            shadeY = cast.y
         }
         c.translate(x+shadeX,y+shadeY)
         c.scale(rx*1.38f,ry*1.22f)

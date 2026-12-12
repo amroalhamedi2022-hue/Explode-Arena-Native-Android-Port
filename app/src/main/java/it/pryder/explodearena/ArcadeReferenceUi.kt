@@ -66,6 +66,22 @@ internal class ArcadeReferenceUi(private val small: OriginalBitmapText, private 
         val engaged=alive && input.activePointer>=0
         val rim=Color.argb(if(alive) 165 else 75,154,149,134)
         ring(c,x,y,r*.84f,rim,maxOf(1f,r*.023f))
+        // Show the command actually latched, including while crossing a diagonal.
+        val direction = input.direction
+        if (engaged && direction != null) {
+            val angle = when (direction) {
+                StickDirection.UP -> 270f
+                StickDirection.RIGHT -> 0f
+                StickDirection.DOWN -> 90f
+                StickDirection.LEFT -> 180f
+            }
+            val radius = r * .93f
+            uiPaint.style = Paint.Style.STROKE
+            uiPaint.strokeWidth = maxOf(1f, r * .045f)
+            uiPaint.color = Color.rgb(242, 194, 98)
+            c.drawArc(x-radius, y-radius, x+radius, y+radius, angle-25f, 50f, false, uiPaint)
+            uiPaint.style = Paint.Style.FILL
+        }
         val kx=x+if(alive)input.knobX*r else 0f
         val ky=y+if(alive)input.knobY*r else 0f
         uiPaint.color=Color.rgb(31,30,27)

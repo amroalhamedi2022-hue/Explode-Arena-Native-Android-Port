@@ -12,8 +12,46 @@ internal class ArenaLightField(worldW: Int, worldH: Int) {
         const val SAMPLE = 4
         const val CELL = 16
         const val MAX_LIGHTS = 6
+
+        fun armPower(age: Float): Int {
+            val remaining = 1f - age.coerceIn(0f, 1f)
+            return (35f * remaining * remaining + .5f).toInt()
+        }
     }
     data class Light(val x: Float, val y: Float, val radius: Int, val opacity: Int)
+    /** Reused by the renderer. Combine visible emitters before displacing the
+     * penumbra. The fixed contact core is never translated by this vector. */
+    class Cast {
+        var x = 2.6f
+        var y = 1.5f
+    }
+
+    fun projectCast(out: Cast, lights: List<Light>, x: Float, y: Float,
+                    solid: Boolean, blocked: (Int, Int) -> Boolean) {
+        var dx = 0f
+        var dy = 0f
+        var total = 0f
+        for (i in 0 until min(MAX_LIGHTS, lights.size)) {
+            val light = lights[i]
+            val vx = x - light.x
+            val vy = y - light.y
+            val d2 = vx*vx + vy*vy
+            val radius = light.radius.coerceIn(1, 64)
+            if (d2 >= radius*radius) continue
+            val q = 1f - d2/(radius*radius)
+            val power = q*q*light.opacity.coerceIn(0, 76)
+            if (power == 0f || !trace(light.x, light.y, x, y, solid, blocked)) continue
+            // Soften the singularity directly beneath a light.
+            val weight = power / kotlin.math.sqrt(d2 + 9f)
+            dx += vx * weight
+            dy += vy * weight
+            total += power
+        }
+        val inv = 1f/(18f + total)
+        out.x = (2.6f*18f + dx*5.5f)*inv
+        out.y = (1.5f*18f + dy*5.5f)*inv
+    }
+
     val width = (worldW + SAMPLE - 1) / SAMPLE
     val height = (worldH + SAMPLE - 1) / SAMPLE
     val pixels = IntArray(width * height)

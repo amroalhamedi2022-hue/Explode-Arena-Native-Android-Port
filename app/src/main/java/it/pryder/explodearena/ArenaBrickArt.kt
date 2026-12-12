@@ -42,8 +42,13 @@ internal class ArenaBrickArt private constructor(
         // protect the adjacent lane and prevent the tuft from covering another prop.
         val grass = foregroundGrass
         if (grass != null && meadowGrassContact(cx, cy)) {
-            val nudge = if (((cx xor cy) and 1) == 0) 1 else 4
-            dest.set(x + nudge, y + 11, x + nudge + 11, y + 16)
+            // Fixed world-space variation. Neighboring stones need not repeat
+            // the same tuft even on a checkerboard of odd grid coordinates.
+            val seed = (cx * 73856093) xor (cy * 19349663)
+            val w = 9 + ((seed ushr 7) and 3)
+            val h = 5 + ((seed ushr 12) % 3)
+            val left = x + 1 + (seed ushr 16) % (15 - w)
+            dest.set(left, y + 16 - h, left + w, y + 16)
             canvas.drawBitmap(grass, null, dest, filtered)
         }
         return true

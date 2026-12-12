@@ -138,6 +138,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private var viewH = 0
     private var touchControls = TouchControls.forSurface(0f, 0f, 0f)
     private val joystick = JoystickInput()
+    private val statusIconBounds = Rect()
     private val stickRing = RectF()
     private val stickStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -833,7 +834,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         val iconY = row.toInt()
         fun icon(a: Anim, x: Float) {
             val sx = (x * unit).toInt()
-            a.drawIn(c, 0, Rect(sx, iconY, sx + size, iconY + size), pixel)
+            statusIconBounds.set(sx, iconY, sx + size, iconY + size)
+            a.drawIn(c, 0, statusIconBounds, pixel)
         }
         icon(assets.stageStatusPortrait(g), 5f)
         icon(assets.stageKey(g.level,g.mode), 48f)

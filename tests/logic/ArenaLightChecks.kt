@@ -14,6 +14,28 @@ internal fun checkArenaLights() {
     m.render(source,receiveFaces=true,blocked=wall)
     check(pixel(16,24)>pixel(24,24) && pixel(24,24)==0 && pixel(40,24)==0)
     check(m.energyAt(18f,24f)==pixel(16,24))
+    val decay = (0..100).map { ArenaLightField.armPower(it / 100f) }
+    check(decay.first() == 35 && decay.last() == 0 && decay[60] > 0)
+    check(decay.zipWithNext().all { (a,b) -> a >= b && a-b <= 1 })
+    val cast = ArenaLightField.Cast()
+    m.projectCast(cast, source, 40f, 24f, true, wall)
+    check(kotlin.math.abs(cast.x - 2.6f) < .001f)
+    m.projectCast(cast, source, 24f, 24f, true, wall)
+    check(cast.x > 4f)
+    val right = ArenaLightField.Light(40f,24f,56,76)
+    m.projectCast(cast, listOf(right), 24f, 24f, false) { _, _ -> false }
+    check(cast.x < 0f)
+    val pair = source + right
+    m.projectCast(cast, pair, 24f, 24f, false) { _, _ -> false }
+    val balanced = cast.x
+    check(balanced in 0f..0.5f)
+    m.projectCast(cast, pair.reversed(), 24f, 24f, false) { _, _ -> false }
+    check(kotlin.math.abs(balanced - cast.x) < .001f)
+    m.projectCast(cast, listOf(right), 40f, 24f, false) { _, _ -> false }
+    check(cast.x.isFinite() && cast.y.isFinite())
+    m.projectCast(cast, emptyList(), 40f, 24f, false) { _, _ -> false }
+    check(kotlin.math.abs(cast.x - 2.6f) < .001f && cast.y == 1.5f)
+    println("PASS: penumbra occlusion, solid faces, overlapping lights, center and reset")
     val shadow=IntArray(m.pixels.size)
     fun shade(x:Int,y:Int)=shadow[(y/4)*m.width+x/4] ushr 24
     m.shadows(shadow,wall)

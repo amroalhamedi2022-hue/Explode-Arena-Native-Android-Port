@@ -641,7 +641,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         val manifold = usesFaithfulManifold(level, mode)
         return if (stageOne || laterStage) ArenaLighting(level,
             usesFaithfulSteelWorks(level, mode) || usesFaithfulPipeWorks(level, mode) || manifold,
-            directionalActors = manifold) else null
+            directionalActors = stageOne || laterStage) else null
     }
     internal fun backdrop(level: Level) = ArenaBackdrop.load(am, level, tiles)
 
