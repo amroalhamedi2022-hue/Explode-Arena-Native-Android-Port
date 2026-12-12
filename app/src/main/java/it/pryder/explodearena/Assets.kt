@@ -270,11 +270,15 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         !previewRedesign && mode == Mode.ADVENTURE && level.index == 5 &&
             level.sourceSha256 == ArenaBrickArt.STAGE06_SHA
 
+    private fun usesFaithfulOrchard(level: Level, mode: Mode): Boolean =
+        !previewRedesign && mode == Mode.ADVENTURE && level.index == 6 &&
+            level.sourceSha256 == ArenaBrickArt.STAGE07_SHA
+
     internal fun usesFaithfulLaterArcade(level: Level, mode: Mode): Boolean =
         usesFaithfulStageTwo(level, mode) || (!previewRedesign && mode == Mode.ADVENTURE &&
             level.index == 2 && level.sourceSha256 == ArenaBrickArt.STAGE03_SHA) ||
             usesFaithfulMeadow(level, mode) || usesFaithfulSlateHalls(level, mode) ||
-            usesFaithfulTerracottaMaze(level, mode)
+            usesFaithfulTerracottaMaze(level, mode) || usesFaithfulOrchard(level, mode)
 
     private fun usesFaithfulArcadeArt(level: Level, mode: Mode) =
         usesFaithfulStageOne(level, mode) || usesFaithfulLaterArcade(level, mode)
@@ -499,7 +503,8 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         val meadow = usesFaithfulMeadow(level, mode)
         val slate = usesFaithfulSlateHalls(level, mode)
         fun stockAtlas(name: String) = OriginalCharacterMotion.enemyAtlas(name) { "$it.png" in animationFiles }
-        if (meadow && asset == "enemy_5" && alien.creatureType == 5 && alien.creatureVariant == 1)
+        if ((meadow || usesFaithfulOrchard(level, mode)) && asset == "enemy_5" &&
+            alien.creatureType == 5 && alien.creatureVariant == 1 && stockAtlas(asset) == "worm")
             paintedMeadowWorm?.let { return it }
         if (meadow && asset == "enemy_10" && alien.creatureType == 10 && alien.creatureVariant == 1)
             paintedMeadowBeetle?.let { return it }

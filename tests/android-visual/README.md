@@ -152,3 +152,34 @@ The 4× backdrop binds to stock `lvl005` only. The 34 breakables remain
 dynamic using original layer 3 tile IDs 103/104/113/114 and a fresh 8×
 transparent shard at the original visual anchor. Gameplay, map JSON and
 approved original-style explosion frames are unchanged.
+
+## Stage 7 orchard walls
+
+Select `-e scene stage07 -e art stock|candidate`. The opening verifies the
+original pair of worms, the Android bomb touch and its unmodified fuse,
+and MENU. The separate deterministic enemy-isolated key/door route
+checks both keys, both gates and victory. Save Spawn, Encounter, Blast,
+RouteStart, Center, Key, Gate and Finish before rerunning a variant.
+The 4× orchard plate is bound to `lvl006`. All 14 dynamic fieldstones
+and both worms share art with their *exact* stock Stage 4 identity.
+
+Linux x86-64 verification without a preconfigured Android emulator, from
+the repository root, with SDK 34/platform-tools and Kotlin 1.9.x:
+
+```bash
+out=$(mktemp -d)
+bash tests/android-visual/run-emulator.sh "$out" stage07 STAGE07_PASS \
+  Spawn Encounter Blast Center Key Gate Finish &
+qa=$!
+bash tests/android-visual/build.sh "$out/proof.apk" && touch "$out/request"
+wait "$qa"
+test -f "$out/matched"
+```
+
+This runner downloads checksum-pinned packages from Google, uses its own
+device and ADB server, and requires about 4 GiB of free space. Use it only
+on an isolated machine without another emulator on port 5558. It runs
+stock and candidate from the same scratch APK and verifies the checkpoint
+signatures and PNG headers. If a test fails, inspect the numbered logs;
+use a rebuilt scratch APK and a fresh `request`, or `touch "$out/halt"`
+while idle to stop. The runner does not sign or produce a public release.

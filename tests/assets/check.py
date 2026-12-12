@@ -224,6 +224,28 @@ def check_stage06_shard(folder):
     print("PASS Stage 6: 34 original dynamic cells and registered 8× slate shard")
 
 
+
+def check_stage07_shared_art():
+    raw = (ASSETS / "levels/lvl006.json").read_bytes()
+    level = json.loads(raw)
+    source = (ROOT / "app/src/main/java/it/pryder/explodearena/ArenaBrickArt.kt").read_text()
+    require(f'STAGE07_SHA = "{hashlib.sha256(raw).hexdigest()}"' in source, "Stale Stage 7 map binding")
+    require(level["brickLayers"] == [6], "Orchard breakable layer moved")
+    layer = level["layers"][6]
+    require((layer["x"], layer["y"]) == (0, 0), "Orchard breakable layer origin moved")
+    count = 0
+    for i, cell in enumerate(level["grid"]):
+        x, y = i % level["gridW"], i // level["gridW"]
+        ids = tuple(layer["tiles"][(2*y+dy)*layer["w"]+2*x+dx] for dy in (0,1) for dx in (0,1))
+        matches = ids == (558,559,574,575)
+        require(matches == (cell == 2), "Orchard fieldstone mask differs from stock")
+        count += matches
+    require(count == 14, "Orchard fieldstone count")
+    population = [(o.get("enemyType"), o.get("enemyVariant")) for o in level["objects"] if o["kind"] == 66]
+    require(population == [(5, 1), (5, 1)], "Orchard worm source variant changed")
+    print("PASS Stage 7: 14 exact fieldstone cells and original shared worm variant")
+
+
 def check_stage01_bricks(folder):
     path = folder / "brick-0751-0752-0766-0767.png"
     faithful = folder / "brick-faithful.png"
@@ -1105,6 +1127,7 @@ if __name__ == "__main__":
     check_stage02_alien()
     check_stage04_enemies()
     check_stage05_shared_art()
+    check_stage07_shared_art()
     check_stage01_skater()
     check_stage01_girl()
     check_stage01_fatman()
