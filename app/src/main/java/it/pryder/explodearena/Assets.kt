@@ -104,14 +104,20 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         loadAnim(name, metaKey, hd)
     }
 
+    /** One validated effect family for every registered Adventure map.
+     * Keep the stage-specific preview and unregistered fallback untouched. */
+    internal fun stageEffect(level: Level, mode: Mode, name: String): Anim {
+        if (usesFaithfulArcadeArt(level, mode)) {
+            if (name in faithfulFlameNames) return faithfulFlames[name] ?: anim(name)
+            if (name == "brick_smoke") return faithfulBrickDust ?: anim(name)
+        }
+        return stageAnim(level, name)
+    }
+
     /** Keep the stage-specific treatment out of the shared animation cache. */
     internal fun stageAnim(level: Level, name: String): Anim {
         if (level.index != 0 || level.sourceSha256 != ArenaBrickArt.STAGE_SHA) return anim(name)
-        if (!previewRedesign) {
-            if (name in faithfulFlameNames) return faithfulFlames[name] ?: anim(name)
-            if (name == "brick_smoke") return faithfulBrickDust ?: anim(name)
-            return anim(name)
-        }
+        if (!previewRedesign) return anim(name)
         if (name !in stageOneSprites && name !in stageOneEffects) return anim(name)
         return cache.getOrPut("arcade01:$name") {
             loadAnim(name, name, "anim/hd/arcade01/$name.png", if (name in stageOneEffects) 4 else 8)
@@ -123,7 +129,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     }
 
     internal fun stageResultTrophy(g: Game): Anim? =
-        if (g.won && usesFaithfulStageOne(g.level, g.mode)) faithfulStageOneTrophy else null
+        if (g.won && usesFaithfulArcadeArt(g.level, g.mode)) faithfulStageOneTrophy else null
 
     // Both orientations are one family. Preserve the stock pair if either authored
     // strip is unavailable instead of mixing different material/shadow treatments.
@@ -315,7 +321,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
             usesFaithfulGrassKeep(level, mode) || usesFaithfulSteelCourt(level, mode) || usesFaithfulSteelWorks(level, mode) ||
             usesFaithfulPipeWorks(level, mode) || usesFaithfulManifold(level, mode)
 
-    private fun usesFaithfulArcadeArt(level: Level, mode: Mode) =
+    internal fun usesFaithfulArcadeArt(level: Level, mode: Mode) =
         usesFaithfulStageOne(level, mode) || usesFaithfulLaterArcade(level, mode)
 
     private val paintedStageTwoAlien by lazy {
@@ -403,7 +409,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     }
 
     internal fun stageRespawn(level: Level, mode: Mode): Anim =
-        if (usesFaithfulStageOne(level, mode)) faithfulStageOneRespawn ?: anim("respawn")
+        if (usesFaithfulArcadeArt(level, mode)) faithfulStageOneRespawn ?: anim("respawn")
         else anim("respawn")
 
     private val faithfulBrickDust by lazy { authoredStageStrip("brick_smoke", "faithful-effects/brick_smoke", density = 6) }

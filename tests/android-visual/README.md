@@ -306,3 +306,15 @@ without destructibles and compares 16 original layer-7 courtyard landmarks.
 The localized correction restores the authored colors to the original
 landmarks; no level JSON, collider, camera or area outside the courtyard
 region was moved. This does not certify every exterior tree placement.
+
+### Shared Adventure effects and touch feedback
+
+Run the stage04 fixture with frames Center, Blast, StoneBefore, StonePeak,
+StoneDecay, StoneAfter, BlueBefore and BlueAfter. The two intermediate frames
+use ticks 4 and 14 of the same 48-tick wait after the controlled blast.
+They expose the active flame and fading smoke without modifying the route.
+For stages 2 through 14 the test inspects the seven strips actually held by
+the running game, checking all 14 frames per strip at 8x, break dust at 6x
+and reappearance at 4x. The original and terrain-only controls must retain
+their 1x assets. The normal fixture also exercises the action and menu hit
+targets. It does not measure physical touch latency.

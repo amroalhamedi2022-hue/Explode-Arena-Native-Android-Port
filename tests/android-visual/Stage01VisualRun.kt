@@ -176,6 +176,24 @@ class Stage01VisualRun : Instrumentation() {
                 }
                 if (routeLevel == 13) check(game.aliens.groupingBy { it.creatureType to it.creatureVariant }.eachCount() ==
                     mapOf((4 to 1) to 10, (6 to 3) to 2))
+                // Read the actual objects selected by Game, not the source PNGs.
+                val original = VisualFixtureLoot.useStockStageArt || VisualFixtureLoot.useStockStageTwoOverlay
+                val density = if (original) 1 else 8
+                val strips = game.read("flameAnims") as Map<*, *>
+                check(strips.size == 7)
+                for ((name, entry) in strips) {
+                    val anim = entry as Anim
+                    check(anim.frames == 14 && anim.bitmap.width == anim.frames * anim.w * density &&
+                        anim.bitmap.height == anim.h * density) { "Wrong fire resolution for $name" }
+                }
+                val dust = game.read("smoke") as Anim
+                val dustScale = if (original) 1 else 6
+                check(dust.bitmap.width == dust.w * dust.frames * dustScale &&
+                    dust.bitmap.height == dust.h * dustScale) { "Wrong break dust resolution" }
+                val respawn = game.assets.stageRespawn(game.level, game.mode)
+                val respawnScale = if (original) 1 else 4
+                check(respawn.bitmap.width == respawn.w * respawn.frames * respawnScale &&
+                    respawn.bitmap.height == respawn.h * respawnScale) { "Wrong respawn resolution" }
                 shot("Spawn")
                 fun tap(x: Float, y: Float) {
                     val now = SystemClock.uptimeMillis()
@@ -270,7 +288,12 @@ class Stage01VisualRun : Instrumentation() {
                     advance()
                     check(game.level.cell(13,8)==Level.FREE &&
                         game.flames.any { it.cx==13 && it.cy==8 })
-                    repeat(48) { advance() }
+                    // Preserve the 48-tick wait, inspecting the same blast twice.
+                    repeat(4) { advance() }
+                    shot("StonePeak")
+                    repeat(10) { advance() }
+                    shot("StoneDecay")
+                    repeat(34) { advance() }
                     check(game.flames.isEmpty() && game.level.cell(13,8)==Level.FREE)
                     shot("StoneAfter")
                     synchronized(lock) {

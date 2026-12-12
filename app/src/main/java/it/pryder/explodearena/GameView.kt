@@ -54,6 +54,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private var color = preferences.getInt("hero_color", 0).coerceIn(0, assets.playerPalettes.lastIndex.coerceAtLeast(0))
     private var levelIndex = 0
     private var game: Game? = null
+    private var lastActionTap = Float.NEGATIVE_INFINITY
     private var t = 0f
     private var resultAnnounced = false
     private var campaignJustCompleted = false
@@ -106,9 +107,9 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private val referenceUi by lazy { ArcadeReferenceUi(faithfulHudSmall,faithfulHudBig) }
     private var faithfulStageHudLayout: FaithfulStageHudLayout? = null
     private fun matchHudSmall(g: Game) =
-        if (assets.usesFaithfulStageOne(g.level, g.mode)) faithfulHudSmall else hudSmall
+        if (assets.usesFaithfulArcadeArt(g.level, g.mode)) faithfulHudSmall else hudSmall
     private fun matchHudBig(g: Game) =
-        if (assets.usesFaithfulStageOne(g.level, g.mode)) faithfulHudBig else hudBig
+        if (assets.usesFaithfulArcadeArt(g.level, g.mode)) faithfulHudBig else hudBig
     private val trophy = assets.anim("trophy")
     private val hudCup = assets.anim("hud_cup")
     private val hudTimerPanel = assets.anim("hud_timer")
@@ -770,9 +771,10 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         }
         val faithful = faithfulStageHudLayout
         if (faithful != null && assets.usesFaithfulStageOne(g.level, g.mode)) {
+            referenceUi.deck(c,width.toFloat(),gameH.toFloat(),height.toFloat())
             referenceUi.status(c,g,assets,width.toFloat(),gameH.toFloat())
             if (!g.roundConcluded && !g.paused) faithful.menu.let { box ->
-                referenceUi.text(c,box,"MENU")
+                referenceUi.action(c,box,"MENU")
                 addButton(box.left, box.top, box.right, box.bottom, "", 0) { toggleMatchPause() }
             }
             return
@@ -822,10 +824,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         val unit = w / 176f
         val hero = g.human
         val row = gameH + h * .011f
-        fill.color = Color.rgb(17, 16, 14)
-        c.drawRect(0f, gameH.toFloat(), w, h, fill)
-        fill.color = Color.rgb(103, 92, 71)
-        c.drawRect(0f, gameH.toFloat(), w, gameH + 2f, fill)
+        referenceUi.deck(c,w,gameH.toFloat(),h)
 
         val labels = if (hero.keys.isEmpty()) "-" else hero.keys.sorted().joinToString(" ")
         val lives = maxOf(hero.lives, 0)
@@ -844,15 +843,18 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         val k = minOf(unit * .58f, h * .024f / faithfulHudSmall.height)
         val first = row + size * .32f
         val second = row + size + 1f
-        faithfulHudSmall.draw(c, "X$lives", 18f*unit, first, k)
-        faithfulHudSmall.draw(c, labels, 62f*unit, first, k)
-        faithfulHudSmall.draw(c, hero.maxBombs.toString(), 103f*unit, first, k)
-        faithfulHudSmall.draw(c, hero.range.toString(), 121f*unit, first, k)
-        faithfulHudSmall.draw(c, "${hero.score}  $life  V${if (hero.speed > Original.BASE_SPEED) 2 else 1}",
-            5f*unit, second, k)
+        fun label(value: String, left: Float, right: Float, top: Float) {
+            val fitted = minOf(k, (right-left)*unit / maxOf(1f, faithfulHudSmall.measure(value)))
+            faithfulHudSmall.draw(c,value,left*unit,top+(k-fitted)*faithfulHudSmall.height*.5f,fitted)
+        }
+        label("X$lives",18f,47f,first)
+        label(labels,62f,90f,first)
+        label(hero.maxBombs.toString(),103f,107.8f,first)
+        label(hero.range.toString(),121f,136f,first)
+        label("${hero.score}  $life  V${if (hero.speed > Original.BASE_SPEED) 2 else 1}",5f,136f,second)
         if (!g.roundConcluded && !g.paused) {
-            val box = HudBox(w * .78f, gameH + h * .015f, w * .97f, gameH + h * .065f)
-            referenceUi.text(c, box, "MENU")
+            val box = faithfulStageHudLayout?.menu ?: HudBox(w * .78f, gameH + h * .015f, w * .97f, gameH + h * .065f)
+            referenceUi.action(c, box, "MENU")
             addButton(box.left, box.top, box.right, box.bottom, "", 0) { toggleMatchPause() }
         }
     }
@@ -1046,11 +1048,11 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         val enabled = g.human.alive
         if (r <= 0f) return
 
-        if (faithfulStageHudLayout != null && (assets.usesFaithfulStageOne(g.level,g.mode) || assets.usesFaithfulLaterArcade(g.level,g.mode))) {
+        if (faithfulStageHudLayout != null && assets.usesFaithfulArcadeArt(g.level,g.mode)) {
             val art=if(g.human.remote) assets.stagePlacedBomb(g.level,g.mode,"bomb_cross")
                 else assets.stageNormalBomb(g.level,g.mode)
             referenceUi.stick(c,base,joystick,enabled,assets.stageStatusStickCap)
-            referenceUi.bomb(c,touchControls.bomb,art,(t*3).toInt(),enabled)
+            referenceUi.bomb(c,touchControls.bomb,art,(t*3).toInt(),enabled,1f-(t-lastActionTap)/.14f)
             drawDetonate(c,g)
             return
         }
@@ -1089,7 +1091,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         // Action controls remain independent of the stick pointer.
         val (bombX, bombY, bombR) = touchControls.bomb
         val s = (bombR * 1.6f).toInt()
-        val placing = if (g.human.remote && assets.usesFaithfulStageOne(g.level, g.mode))
+        val placing = if (g.human.remote && assets.usesFaithfulArcadeArt(g.level, g.mode))
             assets.stagePlacedBomb(g.level, g.mode, "bomb_cross") else assets.stageNormalBomb(g.level, g.mode)
         placing.drawIn(c, (t * 3).toInt(),
             Rect((bombX - s / 2).toInt(), (bombY - s / 2).toInt(),
@@ -1104,10 +1106,10 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             val top = (bombY - bombR * 2.15f).coerceAtLeast(gameH + height * .08f)
             val bottom = top + bombR * .85f
             val box=HudBox(left,top,right,bottom)
-            val native=skin == null && faithfulStageHudLayout != null && (assets.usesFaithfulStageOne(g.level,g.mode) || assets.usesFaithfulLaterArcade(g.level,g.mode))
+            val native=skin == null && faithfulStageHudLayout != null && assets.usesFaithfulArcadeArt(g.level,g.mode)
             if(native) {
                 val armed=g.bombs.any { it.owner===g.human && it.remote }
-                referenceUi.text(c,box,"DETONATE",active=armed,muted=!armed)
+                referenceUi.action(c,box,"DETONATE",armed=armed,muted=!armed)
             } else skin?.detonate(c,box)
             addButton(left, top, right, bottom, if (skin == null && !native) "DETONATE" else "", Color.rgb(128, 55, 24)) {
                 g.human.wantDetonate = true
@@ -1222,8 +1224,10 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                     when {
                         btn != null -> btn.action()
                         canPlay && joystick.capture(e.getPointerId(idx), x, y, touchControls.stick) -> applyJoystick()
-                        canPlay && touchControls.bomb.contains(x, y, TouchControls.BOMB_HIT_MARGIN) ->
+                        canPlay && touchControls.bomb.contains(x, y, TouchControls.BOMB_HIT_MARGIN) -> {
                             g?.human?.wantBomb = true
+                            lastActionTap = t
+                        }
                     }
                 }
                 MotionEvent.ACTION_MOVE -> if (joystick.activePointer >= 0) {
@@ -1246,6 +1250,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     }
 
     private fun cancelGameplayTouch() {
+        lastActionTap = Float.NEGATIVE_INFINITY
         hasTouchGesture = false
         resetJoystick()
         game?.cancelHumanInput()
