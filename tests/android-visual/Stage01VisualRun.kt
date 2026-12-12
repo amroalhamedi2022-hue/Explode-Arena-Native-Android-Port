@@ -26,7 +26,7 @@ internal object VisualFixtureLoot {
 }
 
 class Stage01VisualRun : Instrumentation() {
-    private var stage02 = false
+    private var routeLevel = 0
     private var rewards = false
     private var combat = false
     private var combined = false
@@ -34,13 +34,17 @@ class Stage01VisualRun : Instrumentation() {
 
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
-        stage02 = arguments?.getString("scene") == "stage02"
+        routeLevel = when (arguments?.getString("scene")) {
+            "stage02" -> 1
+            "stage03" -> 2
+            else -> 0
+        }
         combat = arguments?.getString("scene") == "combat"
         rewards = arguments?.getString("scene") == "rewards"
         combined = arguments?.getString("scene") == "combined"
         routeDelay = arguments?.getString("routeDelay")?.toIntOrNull() ?: 0
-        VisualFixtureLoot.useStockStageArt = (combined || stage02) && arguments?.getString("art") == "stock"
-        VisualFixtureLoot.useStockStageTwoOverlay = stage02 && arguments?.getString("art") == "terrain"
+        VisualFixtureLoot.useStockStageArt = (combined || routeLevel > 0) && arguments?.getString("art") == "stock"
+        VisualFixtureLoot.useStockStageTwoOverlay = routeLevel == 1 && arguments?.getString("art") == "terrain"
         start()
     }
 
@@ -61,17 +65,17 @@ class Stage01VisualRun : Instrumentation() {
             val lock = view.read("lock")!!
             runOnMainSync {
                 synchronized(lock) {
-                    if (combat || combined || stage02) view.write("aiSessionRandom", OriginalRandom(Stage01CombatDriver.SEED))
+                    if (combat || combined || routeLevel > 0) view.write("aiSessionRandom", OriginalRandom(Stage01CombatDriver.SEED))
                     view.write("mode", Mode.ADVENTURE)
                     view.write("charIndex", 0)
                     view.write("color", 0)
-                    view.write("levelIndex", if (stage02) 1 else 0)
+                    view.write("levelIndex", routeLevel)
                     view.write("arenaLighting", true)
                     view.javaClass.getDeclaredMethod("startGame").let { it.isAccessible = true; it.invoke(view) }
                 }
             }
             var game = view.read("game") as Game
-            check(game.level.index == if (stage02) 1 else 0)
+            check(game.level.index == routeLevel)
             fun advance() {
                 synchronized(lock) { game.update(FixedArenaClock.STEP_SECONDS) }
             }
@@ -91,7 +95,9 @@ class Stage01VisualRun : Instrumentation() {
                 ctx.openFileOutput("$name.png", 0).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 bmp.recycle()
             }
-            if (stage02) {
+            if (routeLevel > 0) {
+                val enemyCount = if (routeLevel == 1) 8 else 20
+                val gateCount = routeLevel + 2
                 val states = linkedMapOf<String, Int>()
                 fun shot(name: String) {
                     states[name] = listOf(game.human.x, game.human.y, game.human.alive, game.human.lives,
@@ -101,7 +107,7 @@ class Stage01VisualRun : Instrumentation() {
                         game.finished, game.won).hashCode()
                     capture(name)
                 }
-                check(game.aliens.size == 8)
+                check(game.aliens.size == enemyCount)
                 shot("Spawn")
                 fun tap(x: Float, y: Float) {
                     val now = SystemClock.uptimeMillis()
@@ -134,18 +140,30 @@ class Stage01VisualRun : Instrumentation() {
                         view.write("aiSessionRandom", OriginalRandom(Stage01CombatDriver.SEED))
                         view.javaClass.getDeclaredMethod("startGame").let { it.isAccessible = true; it.invoke(view) }
                         game = view.read("game") as Game
-                        check(game.level.index == 1 && game.aliens.size == 8)
+                        check(game.level.index == routeLevel && game.aliens.size == enemyCount)
                         game.aliens.clear()
                     }
                 }
                 repeat(55) { if (game.human.invulnerable > 0f) advance() }
-                val (steps, blasts) = driveArcadeCampaignLevel(1, game, ::advance) {
+                var landingCaptured = false
+                fun advanceRoute() {
+                    advance()
+                    if (routeLevel == 2 && !landingCaptured && !game.roundConcluded &&
+                        game.human.x >= 288 && game.human.y <= 96) {
+                        landingCaptured = true
+                        shot("Landing")
+                    }
+                }
+                val (steps, blasts) = driveArcadeCampaignLevel(routeLevel, game, ::advanceRoute) {
                     shot(if (it == StageRouteFrame.Start) "RouteStart" else it.name)
                 }
-                check(game.keyItems.size == 3 && game.keyItems.all { it.taken })
-                check(game.doors.size == 3 && game.doors.all { it.open })
+                check(game.keyItems.size == gateCount && game.doors.size == gateCount)
+                val taken = game.keyItems.filter { it.taken }
+                val opened = game.doors.filter { it.open }
+                if (routeLevel == 1) check(taken.size == gateCount && opened.size == gateCount)
+                if (routeLevel == 2) check(landingCaptured && opened.all { door -> taken.any { it.key == door.key } })
                 finish(Activity.RESULT_OK, Bundle().apply {
-                    putString("stream", "STAGE02_PASS 8 enemies at encounter; Android bomb and menu taps; isolated route $steps tiles, $blasts blasts; $states")
+                    putString("stream", "STAGE0${routeLevel + 1}_PASS $enemyCount enemies at encounter; Android bomb and menu taps; isolated route $steps tiles, $blasts blasts, ${taken.size} of $gateCount pickups, ${opened.size} of $gateCount gates; $states")
                 })
                 return
             }

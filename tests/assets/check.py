@@ -111,6 +111,25 @@ def check_stage02_bricks(folder):
     print("PASS Stage 2 Ultra Texture: 65 registered breakables, exact matching source map")
 
 
+def check_stage03_bricks():
+    raw = (ASSETS / "levels/lvl002.json").read_bytes()
+    d = json.loads(raw)
+    source = (ROOT / "app/src/main/java/it/pryder/explodearena/ArenaBrickArt.kt").read_text()
+    require(f'STAGE03_SHA = "{hashlib.sha256(raw).hexdigest()}"' in source, "Stale Stage 3 binding")
+    require(d["brickLayers"] == [3], "Unexpected Stage 3 brick layer")
+    l = d["layers"][3]
+    require((l["x"], l["y"]) == (0,0), "Unexpected Stage 3 brick origin")
+    rows = 0
+    for i, value in enumerate(d["grid"]):
+        x, y = i % d["gridW"], i // d["gridW"]
+        ids = tuple(l["tiles"][(2*y+dy)*l["w"]+2*x+dx] for dy in (0,1) for dx in (0,1))
+        exact = ids == (751,752,766,767)
+        require(exact == (value == 2), "Stage 3 brick mask deviates from original")
+        rows += exact
+    require(rows == 188, "Registered Stage 3 breakable count")
+    print("PASS Stage 3 Ultra Texture: 188 independently pinned shared breakables")
+
+
 def check_stage01_bricks(folder):
     path = folder / "brick-0751-0752-0766-0767.png"
     faithful = folder / "brick-faithful.png"
@@ -968,6 +987,7 @@ if __name__ == "__main__":
     check_stage01_actor_footprints()
     check_faithful_touch_cap()
     check_levels()
+    check_stage03_bricks()
     check_animation_strips()
     check_arcade_hud()
     check_faithful_pickups()

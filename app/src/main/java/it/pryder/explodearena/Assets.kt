@@ -258,8 +258,12 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         !previewRedesign && mode == Mode.ADVENTURE && level.index == 1 &&
             level.sourceSha256 == ArenaBrickArt.STAGE02_SHA
 
+    internal fun usesFaithfulLaterArcade(level: Level, mode: Mode): Boolean =
+        usesFaithfulStageTwo(level, mode) || (!previewRedesign && mode == Mode.ADVENTURE &&
+            level.index == 2 && level.sourceSha256 == ArenaBrickArt.STAGE03_SHA)
+
     private fun usesFaithfulArcadeArt(level: Level, mode: Mode) =
-        usesFaithfulStageOne(level, mode) || usesFaithfulStageTwo(level, mode)
+        usesFaithfulStageOne(level, mode) || usesFaithfulLaterArcade(level, mode)
 
     private val paintedStageTwoAlien by lazy {
         val name = "enemy_7"
@@ -467,7 +471,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     }
 
     internal fun stageEnemyMovement(level: Level, mode: Mode, alien: Alien, asset: String): Anim {
-        if (usesFaithfulStageTwo(level, mode) && asset == "enemy_7" &&
+        if (usesFaithfulLaterArcade(level, mode) && asset == "enemy_7" &&
             alien.creatureType == 7 && alien.creatureVariant == 3) {
             paintedStageTwoAlien?.let { return it }
         }
@@ -547,8 +551,8 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     internal fun arenaLighting(level: Level, mode: Mode, authoredBackdrop: Boolean): ArenaLighting? {
         if (previewRedesign || mode != Mode.ADVENTURE) return null
         val stageOne = level.index == 0 && level.sourceSha256 == ArenaBrickArt.STAGE_SHA
-        val stageTwo = authoredBackdrop && level.index == 1 && level.sourceSha256 == ArenaBrickArt.STAGE02_SHA
-        return if (stageOne || stageTwo) ArenaLighting(level) else null
+        val laterStage = authoredBackdrop && usesFaithfulLaterArcade(level, mode)
+        return if (stageOne || laterStage) ArenaLighting(level) else null
     }
     internal fun backdrop(level: Level) = ArenaBackdrop.load(am, level, tiles)
 

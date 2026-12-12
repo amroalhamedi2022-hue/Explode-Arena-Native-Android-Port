@@ -32,6 +32,7 @@ internal class ArenaBrickArt private constructor(
     companion object {
         internal const val STAGE_SHA = "cf275564fc3be443852ce5c8f039a9070d4f451128125b13b6672a54590d79e9"
         internal const val STAGE02_SHA = "abccb9af7b4f8a6c6f46dff64e1f88a4bc694afd9d25d9867dc3aa33b528bd8a"
+        internal const val STAGE03_SHA = "ad6ee6c67becfe5a57df928d1e11defe7326e00afaa199a016acf3bc4e2ec024"
         private const val STAGE02_BRICK = "levels/hd/lvl001/brick-faithful.png"
         private const val IMAGE = "levels/hd/lvl000/brick-0751-0752-0766-0767.png"
         private const val FAITHFUL_IMAGE = "levels/hd/lvl000/brick-faithful.png"
@@ -43,6 +44,7 @@ internal class ArenaBrickArt private constructor(
             val image = when {
                 level.index == 0 && level.sourceSha256 == STAGE_SHA -> if (previewRedesign) IMAGE else FAITHFUL_IMAGE
                 level.index == 1 && level.sourceSha256 == STAGE02_SHA -> STAGE02_BRICK
+                level.index == 2 && level.sourceSha256 == STAGE03_SHA -> STAGE02_BRICK
                 else -> return null
             }
             val layer = level.layers.getOrNull(brickLayers.singleOrNull() ?: return null) ?: return null

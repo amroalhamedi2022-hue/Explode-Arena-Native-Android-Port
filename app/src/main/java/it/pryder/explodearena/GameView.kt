@@ -763,8 +763,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     }
 
     private fun drawHud(c: Canvas, g: Game) {
-        if (assets.usesFaithfulStageTwo(g.level, g.mode)) {
-            drawStageTwoHud(c, g)
+        if (assets.usesFaithfulLaterArcade(g.level, g.mode)) {
+            drawLaterArcadeHud(c, g)
             return
         }
         val faithful = faithfulStageHudLayout
@@ -815,7 +815,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         }
     }
 
-    private fun drawStageTwoHud(c: Canvas, g: Game) {
+    private fun drawLaterArcadeHud(c: Canvas, g: Game) {
         val w = width.toFloat()
         val h = height.toFloat()
         val unit = w / 176f
@@ -1044,7 +1044,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         val enabled = g.human.alive
         if (r <= 0f) return
 
-        if (faithfulStageHudLayout != null && (assets.usesFaithfulStageOne(g.level,g.mode) || assets.usesFaithfulStageTwo(g.level,g.mode))) {
+        if (faithfulStageHudLayout != null && (assets.usesFaithfulStageOne(g.level,g.mode) || assets.usesFaithfulLaterArcade(g.level,g.mode))) {
             val art=if(g.human.remote) assets.stagePlacedBomb(g.level,g.mode,"bomb_cross")
                 else assets.stageNormalBomb(g.level,g.mode)
             referenceUi.stick(c,base,joystick,enabled,assets.stageStatusStickCap)
@@ -1102,7 +1102,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             val top = (bombY - bombR * 2.15f).coerceAtLeast(gameH + height * .08f)
             val bottom = top + bombR * .85f
             val box=HudBox(left,top,right,bottom)
-            val native=skin == null && faithfulStageHudLayout != null && (assets.usesFaithfulStageOne(g.level,g.mode) || assets.usesFaithfulStageTwo(g.level,g.mode))
+            val native=skin == null && faithfulStageHudLayout != null && (assets.usesFaithfulStageOne(g.level,g.mode) || assets.usesFaithfulLaterArcade(g.level,g.mode))
             if(native) {
                 val armed=g.bombs.any { it.owner===g.human && it.remote }
                 referenceUi.text(c,box,"DETONATE",active=armed,muted=!armed)
