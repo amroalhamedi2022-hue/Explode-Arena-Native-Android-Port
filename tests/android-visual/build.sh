@@ -14,6 +14,12 @@ cp app/src/main/java/it/pryder/explodearena/*.kt "$T/src/"
 # Only the scratch fixture owns simulation stepping and loot randomness; no
 # production source, package, state or signing identity is edited.
 sed -i 's/if (game?.paused != true) { t += dt; screenT += dt }/if (screen != Screen.PLAY \&\& game?.paused != true) { t += dt; screenT += dt }/; s/repeat(steps) {/repeat(0) {/; s/aiSessionRandom = aiSessionRandom)/aiSessionRandom = aiSessionRandom, bonusRandom = VisualFixtureLoot.selected)/' "$T/src/GameView.kt"
+# Render exactly the requested state. Do not spin on expensive identical HD
+# frames while the Android instrumentation owns simulation time.
+sed -i '/^            val canvas = holder.lockCanvas()/i\            if (VisualFixtureLoot.manualFrames \&\& VisualFixtureLoot.frameRequest == null) { Thread.sleep(10); continue }\n            val requested = VisualFixtureLoot.frameRequest' "$T/src/GameView.kt"
+sed -i '/^            } finally { holder.unlockCanvasAndPost(canvas) }/a\            if (requested != null) { VisualFixtureLoot.frameRequest = null; requested.countDown() }' "$T/src/GameView.kt"
+grep -q 'requested.countDown()' "$T/src/GameView.kt"
+grep -q 'val requested = VisualFixtureLoot.frameRequest' "$T/src/GameView.kt"
 # Stock comparison in this fixture only: suppress all SHA-bound art for the comparisons
 # without changing the input JSON or introducing a production flag.
 sed -i 's/ArenaRasterSpec.fingerprint(bytes)).apply/if (VisualFixtureLoot.useStockStageArt) null else ArenaRasterSpec.fingerprint(bytes)).apply/' "$T/src/Level.kt"

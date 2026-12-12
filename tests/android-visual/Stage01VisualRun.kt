@@ -20,6 +20,10 @@ internal object VisualFixtureNoDrops : Random() {
 }
 
 internal object VisualFixtureLoot {
+    // A fixed sleep cannot identify which state a slow SurfaceView has posted.
+    // Arm after changing the simulation, latch before drawing, signal after post.
+    @Volatile var frameRequest: CountDownLatch? = null
+    @Volatile var manualFrames = false
     var selected: Random = VisualFixtureNoDrops
     var useStockStageArt = false
     @Volatile var disableFootDust = false
@@ -77,6 +81,27 @@ class Stage01VisualRun : Instrumentation() {
             val activity = startActivitySync(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             val view = activity.read("game") as GameView
             val lock = view.read("lock")!!
+            // PixelCopy may succeed before the game window owns input. Wait for
+            // its real lifecycle callbacks, never override the production gate.
+            fun awaitInput() {
+                val deadline = SystemClock.uptimeMillis() + 90000L
+                var stable = 0
+                while (stable < 2) {
+                    var ready = false
+                    runOnMainSync {
+                        ready = view.hasWindowFocus() && view.holder.surface.isValid &&
+                            view.width > 0 && view.height > 0 && view.read("running") == true &&
+                            view.read("inputWindowFocused") == true &&
+                            (view.read("touchControls") as TouchControls).bomb.radius > 0f
+                    }
+                    stable = if (ready) stable + 1 else 0
+                    check(SystemClock.uptimeMillis() < deadline) {
+                        "Window not ready: focus=${view.read("inputWindowFocused")} running=${view.read("running")} size=${view.width}x${view.height}"
+                    }
+                    if (stable < 2) SystemClock.sleep(180L)
+                }
+            }
+            awaitInput()
             runOnMainSync {
                 synchronized(lock) {
                     if (combat || combined || routeLevel > 0) view.write("aiSessionRandom", OriginalRandom(Stage01CombatDriver.SEED))
@@ -94,7 +119,12 @@ class Stage01VisualRun : Instrumentation() {
                 synchronized(lock) { game.update(FixedArenaClock.STEP_SECONDS) }
             }
             fun capture(name: String) {
-                Thread.sleep(3000)
+                val displayed = CountDownLatch(1)
+                synchronized(lock) {
+                    VisualFixtureLoot.manualFrames = true
+                    VisualFixtureLoot.frameRequest = displayed
+                }
+                check(displayed.await(90, TimeUnit.SECONDS)) { "No new posted frame for $name" }
                 val done = CountDownLatch(1)
                 check(view.width > 0 && view.height > 0)
                 val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
@@ -196,6 +226,7 @@ class Stage01VisualRun : Instrumentation() {
                     respawn.bitmap.height == respawn.h * respawnScale) { "Wrong respawn resolution" }
                 shot("Spawn")
                 fun tap(x: Float, y: Float) {
+                    awaitInput()
                     val now = SystemClock.uptimeMillis()
                     runOnMainSync {
                         for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
@@ -207,7 +238,10 @@ class Stage01VisualRun : Instrumentation() {
                 val gameH = view.read("gameH") as Int
                 val touch = TouchControls.forSurface(view.width.toFloat(),view.height.toFloat(),gameH.toFloat())
                 tap(touch.bomb.x, touch.bomb.y)
-                check(game.human.wantBomb) { "Stage ${routeLevel + 1} bomb touch did not queue an action" }
+                check(game.human.wantBomb) {
+                    "Stage ${routeLevel+1} touch failed: focus=${view.read("inputWindowFocused")} " +
+                    "ready=${game.acceptsCommands} alive=${game.human.alive} controls=${view.read("touchControls")} requested=$touch"
+                }
                 advance()
                 check(game.bombs.any { it.owner === game.human })
                 shot("Encounter")
@@ -360,6 +394,7 @@ class Stage01VisualRun : Instrumentation() {
                         game.aliens.clear()
                     }
                 }
+                awaitInput()
                 repeat(55) { if (game.human.invulnerable > 0f) advance() }
                 var landingCaptured = false
                 var hallCaptured = false
