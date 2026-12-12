@@ -118,3 +118,22 @@ progression from AI survival. A matching state signature at the seven
 checkpoints is evidence that the art switch has not changed that route;
 it is not an end-to-end combat or frame-rate test. Stage 1's accepted flame
 art is not modified by this batch.
+
+## Stage 5 slate halls
+
+Run the same private fixture with `-e scene stage05 -e art stock|candidate`.
+Use one APK. The opening asserts all eleven original enemies (3 crawlers, 2
+green aliens, 6 beetles); the physical bomb and MENU hit regions are sent
+Android touch events. The independent route isolates the enemy simulation
+while preserving the original terrain, timed blasts, three keys, three
+gates and victory. Captures include Spawn, Encounter, Blast, RouteStart,
+Center, Key, Gate and Finish. Compare both `STAGE05_PASS` signatures.
+
+Object identities: map `lvl004`, 384×320 logical pixels; painted opaque
+4× backdrop, 7.5 MiB decoded at ARGB_8888. The dynamic layer is layer 3:
+all 100 breakables use the exact stock 219/220/229/230 sunstone signature
+and its existing 8× painting. Type 11 variant 1 uses the same stock beetle
+atlas as type 10 when both resolve to the identical fallback, with original
+16×18 frame geometry, pivot (8,9) and its own motion schedule. Type 9
+variant 3 likewise shares the stock alien atlas with type 7. No map data,
+fire assets, controls, event timing or collision changes.

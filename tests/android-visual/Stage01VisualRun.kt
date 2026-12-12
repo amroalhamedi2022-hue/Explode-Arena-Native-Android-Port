@@ -38,6 +38,7 @@ class Stage01VisualRun : Instrumentation() {
             "stage02" -> 1
             "stage03" -> 2
             "stage04" -> 3
+            "stage05" -> 4
             else -> 0
         }
         combat = arguments?.getString("scene") == "combat"
@@ -101,6 +102,7 @@ class Stage01VisualRun : Instrumentation() {
                     1 -> 8 to 3
                     2 -> 20 to 4
                     3 -> 6 to 2
+                    4 -> 11 to 3
                     else -> error("No fixture contract for $routeLevel")
                 }
                 val states = linkedMapOf<String, Int>()
@@ -113,6 +115,8 @@ class Stage01VisualRun : Instrumentation() {
                     capture(name)
                 }
                 check(game.aliens.size == enemyCount)
+                if (routeLevel == 4) check(game.aliens.groupingBy { it.creatureType to it.creatureVariant }.eachCount() ==
+                    mapOf((4 to 1) to 3, (9 to 3) to 2, (11 to 1) to 6))
                 shot("Spawn")
                 fun tap(x: Float, y: Float) {
                     val now = SystemClock.uptimeMillis()
@@ -126,7 +130,7 @@ class Stage01VisualRun : Instrumentation() {
                 val gameH = view.read("gameH") as Int
                 val touch = TouchControls.forSurface(view.width.toFloat(),view.height.toFloat(),gameH.toFloat())
                 tap(touch.bomb.x, touch.bomb.y)
-                check(game.human.wantBomb) { "Stage 2 bomb touch did not queue an action" }
+                check(game.human.wantBomb) { "Stage ${routeLevel + 1} bomb touch did not queue an action" }
                 advance()
                 check(game.bombs.any { it.owner === game.human })
                 shot("Encounter")
@@ -137,7 +141,7 @@ class Stage01VisualRun : Instrumentation() {
                 check(game.flames.isNotEmpty())
                 shot("Blast")
                 tap(view.width * .86f, gameH + view.height * .04f)
-                check(game.paused) { "Stage 2 menu touch target did not pause the round" }
+                check(game.paused) { "Stage ${routeLevel + 1} menu touch target did not pause the round" }
 
                 // Independent route fixture isolates key/gate geometry from enemy deaths.
                 runOnMainSync {
@@ -152,12 +156,18 @@ class Stage01VisualRun : Instrumentation() {
                 repeat(55) { if (game.human.invulnerable > 0f) advance() }
                 var landingCaptured = false
                 var hallCaptured = false
+                var centerCaptured = false
                 fun advanceRoute() {
                     advance()
                     if (routeLevel == 2 && !landingCaptured && !game.roundConcluded &&
                         game.human.x >= 288 && game.human.y <= 96) {
                         landingCaptured = true
                         shot("Landing")
+                    }
+                    if (routeLevel == 4 && !centerCaptured && !game.roundConcluded &&
+                        game.human.x in 160f..214f) {
+                        centerCaptured = true
+                        shot("Center")
                     }
                     if (routeLevel == 3 && !hallCaptured && !game.roundConcluded &&
                         game.human.x in 45f..153f && game.human.y in 38f..163f) {
@@ -175,6 +185,7 @@ class Stage01VisualRun : Instrumentation() {
                 if (routeLevel == 1) check(taken.size == gateCount && opened.size == gateCount)
                 if (routeLevel == 2) check(landingCaptured && opened.all { door -> taken.any { it.key == door.key } })
                 if (routeLevel == 3) check(hallCaptured && taken.size == 2 && opened.size == 2)
+                if (routeLevel == 4) check(centerCaptured && taken.size == gateCount && opened.size == gateCount)
                 finish(Activity.RESULT_OK, Bundle().apply {
                     putString("stream", "STAGE0${routeLevel + 1}_PASS $enemyCount enemies at encounter; Android bomb and menu taps; isolated route $steps tiles, $blasts blasts, ${taken.size} of $gateCount pickups, ${opened.size} of $gateCount gates; $states")
                 })

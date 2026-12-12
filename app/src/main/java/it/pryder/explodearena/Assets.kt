@@ -262,9 +262,14 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         !previewRedesign && mode == Mode.ADVENTURE && level.index == 3 &&
             level.sourceSha256 == ArenaBrickArt.STAGE04_SHA
 
+    private fun usesFaithfulSlateHalls(level: Level, mode: Mode): Boolean =
+        !previewRedesign && mode == Mode.ADVENTURE && level.index == 4 &&
+            level.sourceSha256 == ArenaBrickArt.STAGE05_SHA
+
     internal fun usesFaithfulLaterArcade(level: Level, mode: Mode): Boolean =
         usesFaithfulStageTwo(level, mode) || (!previewRedesign && mode == Mode.ADVENTURE &&
-            level.index == 2 && level.sourceSha256 == ArenaBrickArt.STAGE03_SHA) || usesFaithfulMeadow(level, mode)
+            level.index == 2 && level.sourceSha256 == ArenaBrickArt.STAGE03_SHA) ||
+            usesFaithfulMeadow(level, mode) || usesFaithfulSlateHalls(level, mode)
 
     private fun usesFaithfulArcadeArt(level: Level, mode: Mode) =
         usesFaithfulStageOne(level, mode) || usesFaithfulLaterArcade(level, mode)
@@ -486,17 +491,21 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     }
 
     internal fun stageEnemyMovement(level: Level, mode: Mode, alien: Alien, asset: String): Anim {
-        if (usesFaithfulMeadow(level, mode)) {
-            when {
-                asset == "enemy_5" && alien.creatureType == 5 && alien.creatureVariant == 1 ->
-                    paintedMeadowWorm?.let { return it }
-                asset == "enemy_10" && alien.creatureType == 10 && alien.creatureVariant == 1 ->
-                    paintedMeadowBeetle?.let { return it }
-                asset == "enemy_9" && alien.creatureType == 9 && alien.creatureVariant == 3 &&
-                    OriginalCharacterMotion.enemyAtlas(asset) { "$it.png" in animationFiles } == "alien" ->
-                    paintedStageTwoAlien?.let { return it }
-            }
-        }
+        val meadow = usesFaithfulMeadow(level, mode)
+        val slate = usesFaithfulSlateHalls(level, mode)
+        fun stockAtlas(name: String) = OriginalCharacterMotion.enemyAtlas(name) { "$it.png" in animationFiles }
+        if (meadow && asset == "enemy_5" && alien.creatureType == 5 && alien.creatureVariant == 1)
+            paintedMeadowWorm?.let { return it }
+        if (meadow && asset == "enemy_10" && alien.creatureType == 10 && alien.creatureVariant == 1)
+            paintedMeadowBeetle?.let { return it }
+        // The port uses the same stock beetle PNG for these species; each
+        // still advances its own original direction, frame and timing table.
+        if (slate && asset == "enemy_11" && alien.creatureType == 11 && alien.creatureVariant == 1 &&
+            stockAtlas("enemy_11") == "beetle" && stockAtlas("enemy_10") == "beetle")
+            paintedMeadowBeetle?.let { return it }
+        if ((meadow || slate) && asset == "enemy_9" && alien.creatureType == 9 && alien.creatureVariant == 3 &&
+            stockAtlas(asset) == "alien" && stockAtlas("enemy_7") == "alien")
+            paintedStageTwoAlien?.let { return it }
         if (usesFaithfulLaterArcade(level, mode) && asset == "enemy_7" &&
             alien.creatureType == 7 && alien.creatureVariant == 3) {
             paintedStageTwoAlien?.let { return it }

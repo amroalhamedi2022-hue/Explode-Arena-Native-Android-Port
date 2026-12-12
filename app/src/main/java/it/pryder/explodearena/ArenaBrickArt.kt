@@ -35,14 +35,16 @@ internal class ArenaBrickArt private constructor(
         internal const val STAGE02_SHA = "abccb9af7b4f8a6c6f46dff64e1f88a4bc694afd9d25d9867dc3aa33b528bd8a"
         internal const val STAGE03_SHA = "ad6ee6c67becfe5a57df928d1e11defe7326e00afaa199a016acf3bc4e2ec024"
         internal const val STAGE04_SHA = "b0c6e5c4f3b797a32bba67e384d05499161ce6dcfd166a49b734f9297d835b9e"
+        internal const val STAGE05_SHA = "72ff21af69899953212d00d2baeb9710626821cea93a6e09e02f89749295d8cf"
         private const val STAGE02_BRICK = "levels/hd/lvl001/brick-faithful.png"
         private const val IMAGE = "levels/hd/lvl000/brick-0751-0752-0766-0767.png"
         private const val FAITHFUL_IMAGE = "levels/hd/lvl000/brick-faithful.png"
         private const val PIXELS = 128 // 8× a logical 16 px cell
         private data class Art(val path: String, val tiles: IntArray)
         private fun shared(path: String) = listOf(Art(path, intArrayOf(751, 752, 766, 767)))
+        private val sunstone = Art("levels/hd/lvl003/sunstone.png", intArrayOf(219, 220, 229, 230))
         private val meadow = listOf(
-            Art("levels/hd/lvl003/sunstone.png", intArrayOf(219, 220, 229, 230)),
+            sunstone,
             Art("levels/hd/lvl003/fieldstone.png", intArrayOf(558, 559, 574, 575))
         )
 
@@ -53,6 +55,7 @@ internal class ArenaBrickArt private constructor(
                 level.index == 1 && level.sourceSha256 == STAGE02_SHA -> shared(STAGE02_BRICK)
                 level.index == 2 && level.sourceSha256 == STAGE03_SHA -> shared(STAGE02_BRICK)
                 level.index == 3 && level.sourceSha256 == STAGE04_SHA -> meadow
+                level.index == 4 && level.sourceSha256 == STAGE05_SHA -> listOf(sunstone)
                 else -> return null
             }
             val layer = level.layers.getOrNull(brickLayers.singleOrNull() ?: return null) ?: return null

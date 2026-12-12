@@ -160,6 +160,31 @@ def check_stage04_materials(folder):
     print("PASS Stage 4 registered 32 sunstone and 28 fieldstone breakables")
 
 
+
+def check_stage05_shared_art():
+    raw = (ASSETS / "levels/lvl004.json").read_bytes()
+    d = json.loads(raw)
+    source = (ROOT / "app/src/main/java/it/pryder/explodearena/ArenaBrickArt.kt").read_text()
+    require(f'STAGE05_SHA = "{hashlib.sha256(raw).hexdigest()}"' in source, "Stale Stage 5 map binding")
+    require(d["brickLayers"] == [3], "Unexpected Stage 5 breakable layer")
+    layer = d["layers"][3]
+    require((layer["x"], layer["y"]) == (0, 0), "Unexpected Stage 5 layer origin")
+    n = 0
+    for i, cell in enumerate(d["grid"]):
+        x, y = i % d["gridW"], i // d["gridW"]
+        sig = tuple(layer["tiles"][(2*y+dy)*layer["w"]+2*x+dx] for dy in (0,1) for dx in (0,1))
+        shared = sig == (219,220,229,230)
+        require(shared == (cell == 2), "Stage 5 sunstone does not match its original cell")
+        n += shared
+    require(n == 100, "Stage 5 sunstone coverage")
+    a = ASSETS / "anim"
+    meta = json.loads((a / "meta.json").read_text())
+    require(not any((a/f"{name}.png").is_file() for name in ("enemy_10", "enemy_11")) and
+            (a/"beetle.png").is_file() and meta["enemy_11"] == meta["enemy_10"] == meta["beetle"],
+            "Stage 5 beetle no longer shares the Stage 4 stock atlas and pivot")
+    print("PASS Stage 5: 100 exact sunstone cells and stock-shared 16-frame beetle")
+
+
 def check_stage01_bricks(folder):
     path = folder / "brick-0751-0752-0766-0767.png"
     faithful = folder / "brick-faithful.png"
@@ -1040,6 +1065,7 @@ def check_stage04_enemies():
 if __name__ == "__main__":
     check_stage02_alien()
     check_stage04_enemies()
+    check_stage05_shared_art()
     check_stage01_skater()
     check_stage01_girl()
     check_stage01_fatman()
