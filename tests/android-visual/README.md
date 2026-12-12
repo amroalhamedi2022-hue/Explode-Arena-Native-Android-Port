@@ -238,3 +238,17 @@ layout. Layer 4 binds the new 8× blue steel diamond for 13 cells and the
 shared fieldstone for eight. Verified source atlas families supply the
 crawler, worm and beetle. The five original kind-65 markers have no
 production Adventure renderer in this port and gain no invented art.
+
+### Stage 12: blue steel works
+
+Select `-e scene stage12 -e art stock|candidate` (marker `STAGE12_PASS`).
+On the tablet fixture the five original enemies are active for Spawn,
+Encounter and Blast. The independent route exercises both keys and both
+gates before real victory. Capture Steel and SteelBase at the same route
+tick; both use the same background, shadows and diffuse light. SteelBase
+disables only the new directional glint in the scratch fixture. No new
+sprite geometry or lighting option affects gameplay or the approved fire.
+
+The independently painted 4× plate is fingerprint-bound to `lvl011.json`.
+Stage 12 reuses the 8× diamond for the 42 exact source-signed steel cells
+and retains the original crawler and green-alien actor identities.

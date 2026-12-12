@@ -22,6 +22,7 @@ internal object VisualFixtureNoDrops : Random() {
 internal object VisualFixtureLoot {
     var selected: Random = VisualFixtureNoDrops
     var useStockStageArt = false
+    @Volatile var disableSteelResponse = false
     var useStockStageTwoOverlay = false
 }
 
@@ -45,6 +46,7 @@ class Stage01VisualRun : Instrumentation() {
             "stage09" -> 8
             "stage10" -> 9
             "stage11" -> 10
+            "stage12" -> 11
             else -> 0
         }
         combat = arguments?.getString("scene") == "combat"
@@ -115,6 +117,7 @@ class Stage01VisualRun : Instrumentation() {
                     8 -> 6 to 3
                     9 -> 13 to 3
                     10 -> 4 to 3
+                    11 -> 5 to 2
                     else -> error("No fixture contract for $routeLevel")
                 }
                 val states = linkedMapOf<String, Int>()
@@ -140,6 +143,8 @@ class Stage01VisualRun : Instrumentation() {
                     mapOf((5 to 1) to 9, (6 to 3) to 4))
                 if (routeLevel == 10) check(game.aliens.groupingBy { it.creatureType to it.creatureVariant }.eachCount() ==
                     mapOf((4 to 1) to 2, (5 to 1) to 1, (10 to 1) to 1))
+                if (routeLevel == 11) check(game.aliens.groupingBy { it.creatureType to it.creatureVariant }.eachCount() ==
+                    mapOf((4 to 1) to 3, (6 to 3) to 2))
                 shot("Spawn")
                 fun tap(x: Float, y: Float) {
                     val now = SystemClock.uptimeMillis()
@@ -181,6 +186,7 @@ class Stage01VisualRun : Instrumentation() {
                 var hallCaptured = false
                 var centerCaptured = false
                 var upperGateCaptured = false
+                var steelCaptured = false
                 fun advanceRoute() {
                     advance()
                     if (routeLevel == 2 && !landingCaptured && !game.roundConcluded &&
@@ -195,9 +201,32 @@ class Stage01VisualRun : Instrumentation() {
                             (routeLevel == 7 && game.human.y in 120f..168f) ||
                             (routeLevel == 8 && game.human.x in 128f..172f) ||
                             (routeLevel == 9 && game.human.y in 248f..295f) ||
-                            (routeLevel == 10 && game.human.y in 65f..82f))) {
+                            (routeLevel == 10 && game.human.y in 65f..82f) ||
+                            (routeLevel == 11 && game.human.y in 122f..137f))) {
                         centerCaptured = true
                         shot("Center")
+                    }
+                    if (routeLevel == 11 && !steelCaptured && game.human.alive &&
+                        game.flames.any { it.kind == "flame_center" && it.t < .04f }) {
+                        val field = ArenaLightField(game.level.width, game.level.height)
+                        val sources = game.flames.filter { it.kind == "flame_center" }.map {
+                            ArenaLightField.Light(it.cx*16+8f, it.cy*16+8f, 49, 70)
+                        }
+                        field.render(sources, receiveFaces = true) { bx, by -> game.level.cell(bx, by) != Level.FREE ||
+                            game.doors.any { !it.open && it.cx == bx && it.cy == by } }
+                        val visibleHit = (0 until game.level.gridH).any { by ->
+                            (0 until game.level.gridW).any { bx ->
+                                game.level.cell(bx, by) == Level.BRICK && field.steelGrades(bx,by) != 0 &&
+                                    kotlin.math.abs(game.human.x - (bx*16+8)) < 60f &&
+                                    kotlin.math.abs(game.human.y - (by*16+8)) < 44f
+                            }
+                        }
+                        if (visibleHit) {
+                            steelCaptured = true
+                            shot("Steel")
+                            VisualFixtureLoot.disableSteelResponse = true
+                            try { shot("SteelBase") } finally { VisualFixtureLoot.disableSteelResponse = false }
+                        }
                     }
                     if (routeLevel == 9 && !upperGateCaptured && !game.roundConcluded &&
                         game.human.y < 46f && game.human.x in 30f..105f) {
@@ -229,6 +258,8 @@ class Stage01VisualRun : Instrumentation() {
                 if (routeLevel == 10) check(centerCaptured && taken.map { it.key }.sorted() == listOf(1, 3) &&
                     opened.any { it.exit && it.key == 3 } && opened.any { !it.exit && it.key == 1 } &&
                     opened.all { door -> taken.any { it.key == door.key } })
+                if (routeLevel == 11) check(centerCaptured && steelCaptured &&
+                    taken.map { it.key }.sorted() == listOf(1, 2) && opened.size == 2)
                 val label = (routeLevel + 1).toString().padStart(2, '0')
                 finish(Activity.RESULT_OK, Bundle().apply {
                     putString("stream", "STAGE${label}_PASS $enemyCount enemies at encounter; Android bomb and menu taps; isolated route $steps tiles, $blasts blasts, ${taken.size} of $pickupCount pickups, ${opened.size} of $gateCount gates; $states")

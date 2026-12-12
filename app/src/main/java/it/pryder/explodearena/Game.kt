@@ -1414,8 +1414,12 @@ class Game(
         val light = if (lightingEnabled) lighting else null
         light?.ground(c, this)
         light?.structureContact(c, this)
-        for (cy in 0 until level.gridH) for (cx in 0 until level.gridW)
-            if (brickVisibleAt(cx, cy)) level.drawBrick(c, assets.tiles, cx, cy, p)
+        val steel = light?.takeIf { it.respondsToSteel }
+        for (cy in 0 until level.gridH) for (cx in 0 until level.gridW) {
+            if (!brickVisibleAt(cx, cy)) continue
+            if (steel == null) level.drawBrick(c, assets.tiles, cx, cy, p)
+            else steel.drawBrick(c, cx, cy, p) { level.drawBrick(c, assets.tiles, cx, cy, it) }
+        }
         light?.illuminate(c)
         light?.liveContacts(c) {
             for (b in bombs) light.propContact(c,b.x,b.y+5f,6.2f,2.5f)

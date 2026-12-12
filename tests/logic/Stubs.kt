@@ -50,6 +50,8 @@ class ArenaLighting { fun ground(c:Canvas,g:Game) {}
  fun structureContact(c:Canvas,g:Game) {}
  fun liveContacts(c:Canvas, draw:()->Unit) { draw() }
  fun actorContact(c:Canvas,a:Anim,f:Int,x:Float,y:Float,fy:Float,rx:Float) {}
+ val respondsToSteel = false
+ fun drawBrick(c:Canvas,x:Int,y:Int,p:Paint,draw:(Paint)->Unit)=draw(p)
  fun illuminate(c:Canvas) {}
  fun material(p:Paint,x:Float,y:Float):Paint=p
  fun propMaterial(p:Paint,x:Float,y:Float):Paint=p

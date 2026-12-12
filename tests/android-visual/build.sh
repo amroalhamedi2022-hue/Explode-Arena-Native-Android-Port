@@ -19,6 +19,9 @@ sed -i 's/if (game?.paused != true) { t += dt; screenT += dt }/if (screen != Scr
 sed -i 's/ArenaRasterSpec.fingerprint(bytes)).apply/if (VisualFixtureLoot.useStockStageArt) null else ArenaRasterSpec.fingerprint(bytes)).apply/' "$T/src/Level.kt"
 # Stage 2 terrain baseline keeps the verified map art and lighting.
 sed -i 's/!previewRedesign \&\& mode == Mode.ADVENTURE \&\& level.index == 1 \&\&/!VisualFixtureLoot.useStockStageTwoOverlay \&\& !previewRedesign \&\& mode == Mode.ADVENTURE \&\& level.index == 1 \&\&/' "$T/src/Assets.kt"
+# QA can disable only the new metal receiver at an otherwise identical tick.
+sed -i 's/get() = steelWorks \&\& lights.isNotEmpty()/get() = !VisualFixtureLoot.disableSteelResponse \&\& steelWorks \&\& lights.isNotEmpty()/' "$T/src/ArenaLighting.kt"
+grep -q 'VisualFixtureLoot.disableSteelResponse' "$T/src/ArenaLighting.kt"
 grep -q 'VisualFixtureLoot.useStockStageTwoOverlay' "$T/src/Assets.kt"
 grep -q 'VisualFixtureLoot.useStockStageArt' "$T/src/Level.kt"
 grep -q 'bonusRandom = VisualFixtureLoot.selected' "$T/src/GameView.kt"

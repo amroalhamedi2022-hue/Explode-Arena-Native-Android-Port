@@ -26,6 +26,19 @@ internal class ArenaLightField(worldW: Int, worldH: Int) {
     /** Restrained receiver response from the same occluded field as the sand. */
     fun propGrade(x: Float, y: Float): Int = (energyAt(x, y) / 5).coerceIn(0, 8)
 
+    /** Four receiver quadrants packed as 4-bit grades. Samples stay inside
+     * the tile, so its blocked far face does not inherit the near-face glint. */
+    fun steelGrades(cx: Int, cy: Int): Int {
+        var result = 0
+        for (q in 0..3) {
+            val x = cx * CELL + if (q and 1 == 0) 2f else 14f
+            val y = cy * CELL + if (q and 2 == 0) 2f else 14f
+            val grade = ((energyAt(x, y) - 5) / 4).coerceIn(0, 8)
+            result = result or (grade shl (4 * q))
+        }
+        return result
+    }
+
     /** Low nibble: north/west face; high nibble: south/east face. */
     fun gateGrades(x: Float, y: Float, horizontal: Boolean): Int {
         val dx = if (horizontal) 0f else 6f

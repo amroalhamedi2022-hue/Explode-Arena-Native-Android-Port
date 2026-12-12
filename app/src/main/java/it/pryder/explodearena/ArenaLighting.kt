@@ -13,7 +13,10 @@ import android.graphics.RectF
 import android.graphics.Shader
 
 /** Draw-only pass; this never feeds light or shadow into collision, movement or AI. */
-internal class ArenaLighting(private val level: Level) {
+internal class ArenaLighting(
+    private val level: Level,
+    private val steelWorks: Boolean = false,
+) {
     private val field = ArenaLightField(level.width,level.height)
     private val bitmap = Bitmap.createBitmap(field.width,field.height,Bitmap.Config.ARGB_8888)
     private val ambient = Bitmap.createBitmap(field.width,field.height,Bitmap.Config.ARGB_8888)
@@ -54,6 +57,9 @@ internal class ArenaLighting(private val level: Level) {
     private val litPaint = Paint()
     private val materialGrades = Array(9) { step ->
         LightingColorFilter(Color.WHITE,Color.rgb(step*3,step*2,step))
+    }
+    private val steelGrades = Array(9) { step ->
+        LightingColorFilter(Color.WHITE, Color.rgb(step * 4, step * 3, step * 2))
     }
     private var ambientValid = false
     private val bounds = RectF(0f,0f,field.width*ArenaLightField.SAMPLE.toFloat(),
@@ -122,7 +128,8 @@ internal class ArenaLighting(private val level: Level) {
         c.clipPath(groundReceiver)
         for (cy in 0 until level.gridH) for (cx in 0 until level.gridW) {
             if (!g.brickVisibleAt(cx, cy)) continue
-            contact(c, cx*16f+8.75f, cy*16f+11.6f, 6.5f, 3.7f)
+            if (steelWorks) contact(c, cx*16f+9.5f, cy*16f+13.1f, 6.9f, 3.05f)
+            else contact(c, cx*16f+8.75f, cy*16f+11.6f, 6.5f, 3.7f)
         }
         for (door in g.doors) {
             val x = door.cx*16f+8f
@@ -140,6 +147,30 @@ internal class ArenaLighting(private val level: Level) {
             }
         }
         c.restore()
+    }
+
+    /** Stage 12's registered dynamic cells are steel, never the matte floor.
+     * Clip the original alpha-bearing artwork itself; no extra bright quad
+     * can leak onto nearby walls, props, the HUD or a destroyed brick. */
+    val respondsToSteel: Boolean get() = steelWorks && lights.isNotEmpty()
+
+    fun drawBrick(c: Canvas, cx: Int, cy: Int, p: Paint, draw: (Paint) -> Unit) {
+        val grades = if (respondsToSteel) field.steelGrades(cx, cy) else 0
+        if (grades == 0) { draw(p); return }
+        for (q in 0..3) {
+            val grade = (grades ushr (4 * q)) and 15
+            val x = cx * 16f + (q and 1) * 8f
+            val y = cy * 16f + (q ushr 1) * 8f
+            val save = c.save()
+            c.clipRect(x, y, x+8f, y+8f)
+            if (grade == 0) draw(p)
+            else {
+                litPaint.set(p)
+                litPaint.colorFilter = steelGrades[grade]
+                draw(litPaint)
+            }
+            c.restoreToCount(save)
+        }
     }
 
     fun illuminate(c: Canvas) {
