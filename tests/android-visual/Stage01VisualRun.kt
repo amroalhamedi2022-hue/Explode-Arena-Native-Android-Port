@@ -47,6 +47,7 @@ class Stage01VisualRun : Instrumentation() {
             "stage10" -> 9
             "stage11" -> 10
             "stage12" -> 11
+            "stage13" -> 12
             else -> 0
         }
         combat = arguments?.getString("scene") == "combat"
@@ -118,7 +119,15 @@ class Stage01VisualRun : Instrumentation() {
                     9 -> 13 to 3
                     10 -> 4 to 3
                     11 -> 5 to 2
+                    12 -> 7 to 4
                     else -> error("No fixture contract for $routeLevel")
+                }
+                fun isOriginalSteelCell(bx: Int, by: Int): Boolean {
+                    val layer = game.level.layers[if (routeLevel == 11) 4 else 1]
+                    val x = bx * 2 - layer.x / TileSet.TILE
+                    val y = by * 2 - layer.y / TileSet.TILE
+                    return layer.tileAt(x, y) == 1056 && layer.tileAt(x+1, y) == 1057 &&
+                        layer.tileAt(x, y+1) == 1066 && layer.tileAt(x+1, y+1) == 1067
                 }
                 val states = linkedMapOf<String, Int>()
                 fun shot(name: String) {
@@ -145,6 +154,22 @@ class Stage01VisualRun : Instrumentation() {
                     mapOf((4 to 1) to 2, (5 to 1) to 1, (10 to 1) to 1))
                 if (routeLevel == 11) check(game.aliens.groupingBy { it.creatureType to it.creatureVariant }.eachCount() ==
                     mapOf((4 to 1) to 3, (6 to 3) to 2))
+                if (routeLevel == 12) {
+                    check(game.aliens.groupingBy { it.creatureType to it.creatureVariant }.eachCount() ==
+                        mapOf((4 to 1) to 5, (6 to 3) to 2))
+                    val steel = (0 until game.level.gridH).sumOf { by ->
+                        (0 until game.level.gridW).count { bx ->
+                            game.level.cell(bx, by) == Level.BRICK && isOriginalSteelCell(bx, by)
+                        }
+                    }
+                    check(steel == 43)
+                    if (!VisualFixtureLoot.useStockStageArt) {
+                        for (by in 0 until game.level.gridH) for (bx in 0 until game.level.gridW) {
+                            if (game.level.cell(bx, by) == Level.BRICK)
+                                check(game.level.isSteelBrick(bx, by) == isOriginalSteelCell(bx, by))
+                        }
+                    }
+                }
                 shot("Spawn")
                 fun tap(x: Float, y: Float) {
                     val now = SystemClock.uptimeMillis()
@@ -202,11 +227,12 @@ class Stage01VisualRun : Instrumentation() {
                             (routeLevel == 8 && game.human.x in 128f..172f) ||
                             (routeLevel == 9 && game.human.y in 248f..295f) ||
                             (routeLevel == 10 && game.human.y in 65f..82f) ||
-                            (routeLevel == 11 && game.human.y in 122f..137f))) {
+                            (routeLevel == 11 && game.human.y in 122f..137f) ||
+                            (routeLevel == 12 && game.human.y < 111f && game.human.x in 154f..307f))) {
                         centerCaptured = true
                         shot("Center")
                     }
-                    if (routeLevel == 11 && !steelCaptured && game.human.alive &&
+                    if (routeLevel in 11..12 && !steelCaptured && game.human.alive &&
                         game.flames.any { it.kind == "flame_center" && it.t < .04f }) {
                         val field = ArenaLightField(game.level.width, game.level.height)
                         val sources = game.flames.filter { it.kind == "flame_center" }.map {
@@ -216,7 +242,7 @@ class Stage01VisualRun : Instrumentation() {
                             game.doors.any { !it.open && it.cx == bx && it.cy == by } }
                         val visibleHit = (0 until game.level.gridH).any { by ->
                             (0 until game.level.gridW).any { bx ->
-                                game.level.cell(bx, by) == Level.BRICK && field.steelGrades(bx,by) != 0 &&
+                                game.level.cell(bx, by) == Level.BRICK && isOriginalSteelCell(bx, by) && field.steelGrades(bx,by) != 0 &&
                                     kotlin.math.abs(game.human.x - (bx*16+8)) < 60f &&
                                     kotlin.math.abs(game.human.y - (by*16+8)) < 44f
                             }
@@ -260,6 +286,10 @@ class Stage01VisualRun : Instrumentation() {
                     opened.all { door -> taken.any { it.key == door.key } })
                 if (routeLevel == 11) check(centerCaptured && steelCaptured &&
                     taken.map { it.key }.sorted() == listOf(1, 2) && opened.size == 2)
+                if (routeLevel == 12) check(centerCaptured && steelCaptured &&
+                    taken.map { it.key }.toSet() == setOf(1, 2, 3) && opened.size == gateCount &&
+                    opened.any { it.exit && it.key == 2 } &&
+                    opened.all { door -> taken.any { it.key == door.key } })
                 val label = (routeLevel + 1).toString().padStart(2, '0')
                 finish(Activity.RESULT_OK, Bundle().apply {
                     putString("stream", "STAGE${label}_PASS $enemyCount enemies at encounter; Android bomb and menu taps; isolated route $steps tiles, $blasts blasts, ${taken.size} of $pickupCount pickups, ${opened.size} of $gateCount gates; $states")

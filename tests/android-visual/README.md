@@ -252,3 +252,19 @@ sprite geometry or lighting option affects gameplay or the approved fire.
 The independently painted 4× plate is fingerprint-bound to `lvl011.json`.
 Stage 12 reuses the 8× diamond for the 42 exact source-signed steel cells
 and retains the original crawler and green-alien actor identities.
+
+### Stage 13: pipe galleries, mixed breakables
+
+Select `-e scene stage13 -e art stock|candidate` (marker `STAGE13_PASS`).
+The route isolates combat after the original seven-enemy encounter. The
+central pipe room, the gates and Steel/SteelBase are captured on the normal
+Android SurfaceView. Verify four physical pickups and four gate slots
+without requiring the route to pick up a duplicate key. The only runtime
+material toggle in SteelBase is the extra steel receiver; the new backdrop,
+ambient lighting and shadows remain intact.
+
+The unchanged `lvl012.json` binds a new 4× RGB plate. Its live breakable
+layer resolves 43 exact steel diamonds and 33 separate matte teal clusters.
+The fixture verifies that the renderer classifies every occupied breakable
+from its exact stock identity, and the latter family never uses the
+directional steel reflection.

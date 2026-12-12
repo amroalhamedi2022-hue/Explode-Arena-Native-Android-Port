@@ -12,11 +12,16 @@ import java.io.IOException
 internal class ArenaBrickArt private constructor(
     private val bitmaps: List<Bitmap>,
     private val cells: IntArray,
+    private val steelIndex: Int,
     private val width: Int,
     private val height: Int,
 ) {
     private val dest = Rect()
     private val filtered = Paint()
+
+    fun isSteel(cx: Int, cy: Int): Boolean =
+        steelIndex >= 0 && cx in 0 until width && cy in 0 until height &&
+            cells[cy * width + cx] == steelIndex
 
     fun draw(canvas: Canvas, cx: Int, cy: Int, paint: Paint): Boolean {
         if (cx !in 0 until width || cy !in 0 until height) return false
@@ -43,6 +48,7 @@ internal class ArenaBrickArt private constructor(
         internal const val STAGE10_SHA = "a0502d49fbf4a9bc83c26e613bdf145dea822a44fca94757c9afde19335bf7b9"
         internal const val STAGE11_SHA = "4feb2d4cff5950e67b603c704f251388a187b90b957caf2110c4c6e94179c958"
         internal const val STAGE12_SHA = "512bdecbd5577f42d9deb2a1741a58f1e2a998a1737fd00443853f23e80eb41d"
+        internal const val STAGE13_SHA = "42e97aacf9902fe1ede889dc576e75c87b20bb052a12136ca911dd7a5045e3f9"
         private const val STAGE02_BRICK = "levels/hd/lvl001/brick-faithful.png"
         private const val IMAGE = "levels/hd/lvl000/brick-0751-0752-0766-0767.png"
         private const val FAITHFUL_IMAGE = "levels/hd/lvl000/brick-faithful.png"
@@ -53,6 +59,7 @@ internal class ArenaBrickArt private constructor(
         private val fieldstone = Art("levels/hd/lvl003/fieldstone.png", intArrayOf(558, 559, 574, 575))
         private val slateShard = Art("levels/hd/lvl005/slate-shard.png", intArrayOf(103, 104, 113, 114))
         private val steelDiamond = Art("levels/hd/lvl010/steel-diamond.png", intArrayOf(1056, 1057, 1066, 1067))
+        private val tealCluster = Art("levels/hd/lvl012/teal-cluster.png", intArrayOf(944, 945, 954, 955))
         private val meadow = listOf(sunstone, fieldstone)
 
         fun load(assets: AssetManager, level: Level, brickLayers: Set<Int>,
@@ -71,6 +78,7 @@ internal class ArenaBrickArt private constructor(
                 level.index == 9 && level.sourceSha256 == STAGE10_SHA -> listOf(fieldstone)
                 level.index == 10 && level.sourceSha256 == STAGE11_SHA -> listOf(steelDiamond, fieldstone)
                 level.index == 11 && level.sourceSha256 == STAGE12_SHA -> listOf(steelDiamond)
+                level.index == 12 && level.sourceSha256 == STAGE13_SHA -> listOf(steelDiamond, tealCluster)
                 else -> return null
             }
             val layer = level.layers.getOrNull(brickLayers.singleOrNull() ?: return null) ?: return null
@@ -91,7 +99,7 @@ internal class ArenaBrickArt private constructor(
                 }
                 bitmaps.add(bitmap)
             }
-            return ArenaBrickArt(bitmaps, matches, level.gridW, level.gridH)
+            return ArenaBrickArt(bitmaps, matches, materials.indexOf(steelDiamond), level.gridW, level.gridH)
         }
 
         private fun readBrick(assets: AssetManager, image: String): Bitmap? {

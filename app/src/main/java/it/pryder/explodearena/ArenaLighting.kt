@@ -128,7 +128,7 @@ internal class ArenaLighting(
         c.clipPath(groundReceiver)
         for (cy in 0 until level.gridH) for (cx in 0 until level.gridW) {
             if (!g.brickVisibleAt(cx, cy)) continue
-            if (steelWorks) contact(c, cx*16f+9.5f, cy*16f+13.1f, 6.9f, 3.05f)
+            if (steelWorks && level.isSteelBrick(cx, cy)) contact(c, cx*16f+9.5f, cy*16f+13.1f, 6.9f, 3.05f)
             else contact(c, cx*16f+8.75f, cy*16f+11.6f, 6.5f, 3.7f)
         }
         for (door in g.doors) {
@@ -155,7 +155,7 @@ internal class ArenaLighting(
     val respondsToSteel: Boolean get() = steelWorks && lights.isNotEmpty()
 
     fun drawBrick(c: Canvas, cx: Int, cy: Int, p: Paint, draw: (Paint) -> Unit) {
-        val grades = if (respondsToSteel) field.steelGrades(cx, cy) else 0
+        val grades = if (respondsToSteel && level.isSteelBrick(cx, cy)) field.steelGrades(cx, cy) else 0
         if (grades == 0) { draw(p); return }
         for (q in 0..3) {
             val grade = (grades ushr (4 * q)) and 15

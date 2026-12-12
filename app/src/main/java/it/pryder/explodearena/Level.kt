@@ -86,6 +86,9 @@ class Level(
         return bmp
     }
 
+    /** Only a verified and loaded steel sprite can receive the extra steel glint. */
+    internal fun isSteelBrick(cx: Int, cy: Int) = brickArt?.isSteel(cx, cy) == true
+
     /** Disegna un blocco distruttibile (2x2 tile) se la cella lo contiene ancora. */
     fun drawBrick(c: Canvas, tileSet: TileSet, cx: Int, cy: Int, paint: Paint) {
         if (brickArt?.draw(c, cx, cy, paint) == true) return

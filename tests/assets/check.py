@@ -94,6 +94,10 @@ def check_levels():
         if stage11.is_dir():
             check_stage11_steel(stage11)
             assets.remove(stage11)
+        stage13 = hd / "lvl012"
+        if stage13.is_dir():
+            check_stage13_materials(stage13)
+            assets.remove(stage13)
         require(not assets, f"Unregistered HD maps: {sorted(p.name for p in assets)}")
 
 
@@ -382,6 +386,44 @@ def check_stage12_steel():
     doors = sorted((o["key"], o["exit"]) for o in level["objects"] if o["kind"] == 69)
     require(keys == [1,2] and doors == [(1,0),(2,1)], "Stage 12 key/door contract")
     print("PASS Stage 12: 42 verified steel diamond cells and unchanged gate contract")
+
+
+def check_stage13_materials(folder):
+    raw = (ASSETS / "levels/lvl012.json").read_bytes()
+    level = json.loads(raw)
+    code = (ROOT / "app/src/main/java/it/pryder/explodearena/ArenaBrickArt.kt").read_text()
+    require(f'STAGE13_SHA = "{hashlib.sha256(raw).hexdigest()}"' in code, "Stale Stage 13 binding")
+    require(level["brickLayers"] == [1], "Stage 13 dynamic layer moved")
+    layer = level["layers"][1]
+    require((layer["x"], layer["y"]) == (0, 0), "Stage 13 layer origin moved")
+    teal = (944, 945, 954, 955)
+    steel = (1056, 1057, 1066, 1067)
+    counts = {teal: 0, steel: 0}
+    for i, cell in enumerate(level["grid"]):
+        x, y = i % level["gridW"], i // level["gridW"]
+        sig = tuple(layer["tiles"][(2*y+dy)*layer["w"]+2*x+dx] for dy in (0,1) for dx in (0,1))
+        require((sig in counts) == (cell == 2), "Stage 13 material mask differs from stock")
+        if sig in counts:
+            counts[sig] += 1
+    require(counts == {teal: 33, steel: 43}, "Stage 13 original material counts")
+    sprite = folder / "teal-cluster.png"
+    require(set(folder.iterdir()) == {sprite} and png_size(sprite) == (128,128), "Stage 13 8× teal sprite")
+    tile_path = ASSETS / "tiles_arena.png"
+    atlas, painted = png_rgba_rows(tile_path), png_rgba_rows(sprite)
+    cols = png_size(tile_path)[0] // 8
+    intersection, union = 0, 0
+    for y in range(16):
+        for x in range(16):
+            idx = teal[2*(y//8) + x//8]
+            old = atlas[(idx//cols)*8+y%8][((idx%cols)*8+x%8)*4+3] > 128
+            new = painted[y*8+4][(x*8+4)*4+3] > 128
+            intersection += old and new
+            union += old or new
+    require(union and intersection / union >= .75, "Stage 13 teal footprint drift")
+    keys = sorted(o["key"] for o in level["objects"] if o["kind"] == 68)
+    doors = sorted((o["key"], o["exit"]) for o in level["objects"] if o["kind"] == 69)
+    require(keys == [1,2,2,3] and doors == [(1,0),(2,0),(2,1),(3,0)], "Stage 13 gate contract")
+    print("PASS Stage 13: 43 steel diamonds, 33 matte teal clusters and unchanged gates")
 
 
 def check_stage01_bricks(folder):
