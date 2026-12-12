@@ -39,6 +39,7 @@ class Stage01VisualRun : Instrumentation() {
             "stage03" -> 2
             "stage04" -> 3
             "stage05" -> 4
+            "stage06" -> 5
             else -> 0
         }
         combat = arguments?.getString("scene") == "combat"
@@ -103,6 +104,7 @@ class Stage01VisualRun : Instrumentation() {
                     2 -> 20 to 4
                     3 -> 6 to 2
                     4 -> 11 to 3
+                    5 -> 7 to 1
                     else -> error("No fixture contract for $routeLevel")
                 }
                 val states = linkedMapOf<String, Int>()
@@ -117,6 +119,8 @@ class Stage01VisualRun : Instrumentation() {
                 check(game.aliens.size == enemyCount)
                 if (routeLevel == 4) check(game.aliens.groupingBy { it.creatureType to it.creatureVariant }.eachCount() ==
                     mapOf((4 to 1) to 3, (9 to 3) to 2, (11 to 1) to 6))
+                if (routeLevel == 5) check(game.aliens.groupingBy { it.creatureType to it.creatureVariant }.eachCount() ==
+                    mapOf((4 to 1) to 6, (9 to 3) to 1))
                 shot("Spawn")
                 fun tap(x: Float, y: Float) {
                     val now = SystemClock.uptimeMillis()
@@ -164,8 +168,9 @@ class Stage01VisualRun : Instrumentation() {
                         landingCaptured = true
                         shot("Landing")
                     }
-                    if (routeLevel == 4 && !centerCaptured && !game.roundConcluded &&
-                        game.human.x in 160f..214f) {
+                    if (!centerCaptured && !game.roundConcluded &&
+                        ((routeLevel == 4 && game.human.x in 160f..214f) ||
+                            (routeLevel == 5 && game.human.x in 138f..190f))) {
                         centerCaptured = true
                         shot("Center")
                     }
@@ -185,7 +190,7 @@ class Stage01VisualRun : Instrumentation() {
                 if (routeLevel == 1) check(taken.size == gateCount && opened.size == gateCount)
                 if (routeLevel == 2) check(landingCaptured && opened.all { door -> taken.any { it.key == door.key } })
                 if (routeLevel == 3) check(hallCaptured && taken.size == 2 && opened.size == 2)
-                if (routeLevel == 4) check(centerCaptured && taken.size == gateCount && opened.size == gateCount)
+                if (routeLevel in 4..5) check(centerCaptured && taken.size == gateCount && opened.size == gateCount)
                 finish(Activity.RESULT_OK, Bundle().apply {
                     putString("stream", "STAGE0${routeLevel + 1}_PASS $enemyCount enemies at encounter; Android bomb and menu taps; isolated route $steps tiles, $blasts blasts, ${taken.size} of $gateCount pickups, ${opened.size} of $gateCount gates; $states")
                 })

@@ -86,6 +86,10 @@ def check_levels():
         if stage04.is_dir():
             check_stage04_materials(stage04)
             assets.remove(stage04)
+        stage06 = hd / "lvl005"
+        if stage06.is_dir():
+            check_stage06_shard(stage06)
+            assets.remove(stage06)
         require(not assets, f"Unregistered HD maps: {sorted(p.name for p in assets)}")
 
 
@@ -183,6 +187,41 @@ def check_stage05_shared_art():
             (a/"beetle.png").is_file() and meta["enemy_11"] == meta["enemy_10"] == meta["beetle"],
             "Stage 5 beetle no longer shares the Stage 4 stock atlas and pivot")
     print("PASS Stage 5: 100 exact sunstone cells and stock-shared 16-frame beetle")
+
+
+
+def check_stage06_shard(folder):
+    raw = (ASSETS / "levels/lvl005.json").read_bytes()
+    d = json.loads(raw)
+    source = (ROOT / "app/src/main/java/it/pryder/explodearena/ArenaBrickArt.kt").read_text()
+    require(f'STAGE06_SHA = "{hashlib.sha256(raw).hexdigest()}"' in source, "Stale Stage 6 map binding")
+    require(d["brickLayers"] == [3], "Stage 6 dynamic layer moved")
+    layer = d["layers"][3]
+    require((layer["x"], layer["y"]) == (0, 0), "Stage 6 dynamic layer origin moved")
+    ids = (103, 104, 113, 114)
+    matched = 0
+    for i, cell in enumerate(d["grid"]):
+        x, y = i % d["gridW"], i // d["gridW"]
+        sig = tuple(layer["tiles"][(2*y+dy)*layer["w"]+2*x+dx] for dy in (0,1) for dx in (0,1))
+        require((sig == ids) == (cell == 2), "Stage 6 shard mask no longer matches map")
+        matched += sig == ids
+    require(matched == 34, "Stage 6 shard count")
+    sprite = folder / "slate-shard.png"
+    require(set(folder.iterdir()) == {sprite} and png_size(sprite) == (128,128),
+            "Stage 6 shard must be registered at 8×")
+    tile_path = ASSETS / "tiles_arena.png"
+    tiles, authored = png_rgba_rows(tile_path), png_rgba_rows(sprite)
+    cols = png_size(tile_path)[0] // 8
+    union, overlap = 0, 0
+    for y in range(16):
+        for x in range(16):
+            i = ids[2*(y//8) + x//8]
+            old = tiles[(i//cols)*8+y%8][((i%cols)*8+x%8)*4+3] > 128
+            new = authored[y*8+4][(x*8+4)*4+3] > 128
+            union += old or new
+            overlap += old and new
+    require(union and overlap / union >= .75, "Stage 6 shard footprint drift")
+    print("PASS Stage 6: 34 original dynamic cells and registered 8× slate shard")
 
 
 def check_stage01_bricks(folder):

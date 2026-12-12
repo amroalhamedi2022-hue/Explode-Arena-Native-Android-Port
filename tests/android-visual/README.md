@@ -137,3 +137,18 @@ atlas as type 10 when both resolve to the identical fallback, with original
 16×18 frame geometry, pivot (8,9) and its own motion schedule. Type 9
 variant 3 likewise shares the stock alien atlas with type 7. No map data,
 fire assets, controls, event timing or collision changes.
+
+## Stage 6 terracotta maze
+
+Run the same scratch fixture with `-e scene stage06 -e art stock|candidate`
+and compare the `STAGE06_PASS` signatures. With all seven enemies active,
+it plants a bomb via the Android touch target, waits for its normal fuse,
+and checks pause via the MENU hit region. The independent isolated route
+walks the maze, collects the original key, opens the only gate (the exit)
+and checks the win. Save Spawn, Encounter, Blast, RouteStart, Center, Key
+and Finish before launching the next variant.
+
+The 4× backdrop binds to stock `lvl005` only. The 34 breakables remain
+dynamic using original layer 3 tile IDs 103/104/113/114 and a fresh 8×
+transparent shard at the original visual anchor. Gameplay, map JSON and
+approved original-style explosion frames are unchanged.
