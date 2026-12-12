@@ -43,6 +43,7 @@ class Stage01VisualRun : Instrumentation() {
             "stage07" -> 6
             "stage08" -> 7
             "stage09" -> 8
+            "stage10" -> 9
             else -> 0
         }
         combat = arguments?.getString("scene") == "combat"
@@ -111,6 +112,7 @@ class Stage01VisualRun : Instrumentation() {
                     6 -> 2 to 2
                     7 -> 4 to 4
                     8 -> 6 to 3
+                    9 -> 13 to 3
                     else -> error("No fixture contract for $routeLevel")
                 }
                 val states = linkedMapOf<String, Int>()
@@ -132,6 +134,8 @@ class Stage01VisualRun : Instrumentation() {
                     mapOf((5 to 1) to 3, (6 to 3) to 1))
                 if (routeLevel == 8) check(game.aliens.groupingBy { it.creatureType to it.creatureVariant }.eachCount() ==
                     mapOf((5 to 1) to 4, (6 to 3) to 2))
+                if (routeLevel == 9) check(game.aliens.groupingBy { it.creatureType to it.creatureVariant }.eachCount() ==
+                    mapOf((5 to 1) to 9, (6 to 3) to 4))
                 shot("Spawn")
                 fun tap(x: Float, y: Float) {
                     val now = SystemClock.uptimeMillis()
@@ -172,6 +176,7 @@ class Stage01VisualRun : Instrumentation() {
                 var landingCaptured = false
                 var hallCaptured = false
                 var centerCaptured = false
+                var upperGateCaptured = false
                 fun advanceRoute() {
                     advance()
                     if (routeLevel == 2 && !landingCaptured && !game.roundConcluded &&
@@ -184,9 +189,15 @@ class Stage01VisualRun : Instrumentation() {
                             (routeLevel == 5 && game.human.x in 138f..190f) ||
                             (routeLevel == 6 && game.human.x in 145f..200f) ||
                             (routeLevel == 7 && game.human.y in 120f..168f) ||
-                            (routeLevel == 8 && game.human.x in 128f..172f))) {
+                            (routeLevel == 8 && game.human.x in 128f..172f) ||
+                            (routeLevel == 9 && game.human.y in 248f..295f))) {
                         centerCaptured = true
                         shot("Center")
+                    }
+                    if (routeLevel == 9 && !upperGateCaptured && !game.roundConcluded &&
+                        game.human.y < 46f && game.human.x in 30f..105f) {
+                        upperGateCaptured = true
+                        shot("Gate")
                     }
                     if (routeLevel == 3 && !hallCaptured && !game.roundConcluded &&
                         game.human.x in 45f..153f && game.human.y in 38f..163f) {
@@ -195,7 +206,7 @@ class Stage01VisualRun : Instrumentation() {
                     }
                 }
                 val (steps, blasts) = driveArcadeCampaignLevel(routeLevel, game, ::advanceRoute) {
-                    if (routeLevel != 3 || it != StageRouteFrame.Gate)
+                    if (routeLevel !in setOf(3, 9) || it != StageRouteFrame.Gate)
                         shot(if (it == StageRouteFrame.Start) "RouteStart" else it.name)
                 }
                 val pickupCount = when (routeLevel) { 7 -> 3; 8 -> 2; else -> gateCount }
@@ -209,8 +220,10 @@ class Stage01VisualRun : Instrumentation() {
                 if (routeLevel in 7..8) check(centerCaptured &&
                     opened.any { it.exit } && opened.none { it.key == 3 } &&
                     opened.all { door -> taken.any { it.key == door.key } })
+                if (routeLevel == 9) check(centerCaptured && upperGateCaptured && taken.size == pickupCount && opened.size == gateCount)
+                val label = (routeLevel + 1).toString().padStart(2, '0')
                 finish(Activity.RESULT_OK, Bundle().apply {
-                    putString("stream", "STAGE0${routeLevel + 1}_PASS $enemyCount enemies at encounter; Android bomb and menu taps; isolated route $steps tiles, $blasts blasts, ${taken.size} of $pickupCount pickups, ${opened.size} of $gateCount gates; $states")
+                    putString("stream", "STAGE${label}_PASS $enemyCount enemies at encounter; Android bomb and menu taps; isolated route $steps tiles, $blasts blasts, ${taken.size} of $pickupCount pickups, ${opened.size} of $gateCount gates; $states")
                 })
                 return
             }

@@ -211,3 +211,15 @@ The 4× plate is only loaded for the exact `lvl008` map. Dynamic layer 1
 uses the original 23 fieldstone and six slate shard signatures; two
 previously authored materials are shared without overriding any motion,
 gameplay timing, map collision, or explosion art.
+
+## Stage 10 Upper Exit
+
+Select `-e scene stage10 -e art stock|candidate` (marker
+`STAGE10_PASS`). At the real spawn the fixture checks all thirteen
+original enemies, actual Android bomb and menu touches, and an unmodified
+fuse. The independent enemy-isolated route checks all three keys,
+all three gates, and the exit along the full height of the map. The
+4× isolated `lvl009` plate contains both pillar rooms and the original
+charcoal ground and upper-left silver frame; the 150 exact layer-2
+fieldstones remain dynamic. Preserve the same stock and candidate
+capture names as Stage 8; Gate records the approach to the upper exit.
