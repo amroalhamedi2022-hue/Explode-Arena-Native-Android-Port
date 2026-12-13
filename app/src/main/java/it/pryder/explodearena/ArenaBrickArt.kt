@@ -70,6 +70,19 @@ internal class ArenaBrickArt private constructor(
         internal const val STAGE12_SHA = "512bdecbd5577f42d9deb2a1741a58f1e2a998a1737fd00443853f23e80eb41d"
         internal const val STAGE13_SHA = "42e97aacf9902fe1ede889dc576e75c87b20bb052a12136ca911dd7a5045e3f9"
         internal const val STAGE14_SHA = "62dec709ada8ddae3844da77790e3688600ff05c94d584ceb2375d6246bc2989"
+        internal const val STAGE15_SHA = "1558c19420e1d23291683055de04fce16872fd0a4f2a4629370b6d877d75b03a"
+        internal const val STAGE16_SHA = "9df8de127959cffc37857e01bba9b2965fc0bcb52404bfbd3ec12a5a88ca9e17"
+        internal const val STAGE17_SHA = "d8b3ae8f7db1ffb954847f4d44c5098a25ecaee3b91e72ae008f89de18dfb69e"
+        internal const val STAGE18_SHA = "0702557088b4a048d5d4a6b79f1dbf611378952956c9d81668d782bb07fa888f"
+
+        internal fun isLateAdventure(level: Level): Boolean = when (level.index) {
+            14 -> level.sourceSha256 == STAGE15_SHA
+            15 -> level.sourceSha256 == STAGE16_SHA
+            16 -> level.sourceSha256 == STAGE17_SHA
+            17 -> level.sourceSha256 == STAGE18_SHA
+            else -> false
+        }
+
         private const val STAGE02_BRICK = "levels/hd/lvl001/brick-faithful.png"
         private const val IMAGE = "levels/hd/lvl000/brick-0751-0752-0766-0767.png"
         private const val FAITHFUL_IMAGE = "levels/hd/lvl000/brick-faithful.png"
@@ -103,6 +116,7 @@ internal class ArenaBrickArt private constructor(
                 level.index == 11 && level.sourceSha256 == STAGE12_SHA -> listOf(steelDiamond)
                 level.index == 12 && level.sourceSha256 == STAGE13_SHA -> listOf(steelDiamond, tealCluster)
                 level.index == 13 && level.sourceSha256 == STAGE14_SHA -> listOf(steelDiamond)
+                !previewRedesign && isLateAdventure(level) -> shared(STAGE02_BRICK)
                 else -> return null
             }
             val layer = level.layers.getOrNull(brickLayers.singleOrNull() ?: return null) ?: return null
@@ -157,7 +171,8 @@ internal class ArenaBrickArt private constructor(
                     bmp.recycle()
                     return null
                 }
-                if (edge > PIXELS) bmp.setHasMipMap(true)
+                // Standalone textures never share an edge with another frame.
+                bmp.setHasMipMap(true)
                 bmp
             } catch (_: IOException) { null }
         }

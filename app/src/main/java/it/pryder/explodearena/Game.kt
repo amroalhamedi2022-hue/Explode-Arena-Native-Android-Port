@@ -541,7 +541,9 @@ class Game(
         // oggetti originali del livello
         for (o in level.objects) when (o.kind) {
             69 -> {
-                val horizontal = level.cell(o.cx - 1, o.cy) == Level.WALL || level.cell(o.cx + 1, o.cy) == Level.WALL
+                // Out-of-bounds cells block movement but cannot be door jambs.
+                val horizontal = (o.cx > 0 && level.cell(o.cx - 1, o.cy) == Level.WALL) ||
+                    (o.cx + 1 < level.gridW && level.cell(o.cx + 1, o.cy) == Level.WALL)
                 doors += Door(o.cx, o.cy, o.key, o.exit, horizontal)
                 level.setCell(o.cx, o.cy, Level.FREE)      // il cancello occupa un varco del muro
             }

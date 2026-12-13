@@ -319,7 +319,8 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
             usesFaithfulMeadow(level, mode) || usesFaithfulSlateHalls(level, mode) ||
             usesFaithfulTerracottaMaze(level, mode) || usesFaithfulOrchard(level, mode) ||
             usesFaithfulGrassKeep(level, mode) || usesFaithfulSteelCourt(level, mode) || usesFaithfulSteelWorks(level, mode) ||
-            usesFaithfulPipeWorks(level, mode) || usesFaithfulManifold(level, mode)
+            usesFaithfulPipeWorks(level, mode) || usesFaithfulManifold(level, mode) ||
+            (!previewRedesign && mode == Mode.ADVENTURE && ArenaBrickArt.isLateAdventure(level))
 
     internal fun usesFaithfulArcadeArt(level: Level, mode: Mode) =
         usesFaithfulStageOne(level, mode) || usesFaithfulLaterArcade(level, mode)
@@ -557,7 +558,9 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         if (slate && asset == "enemy_11" && alien.creatureType == 11 && alien.creatureVariant == 1 &&
             stockAtlas("enemy_11") == "beetle" && stockAtlas("enemy_10") == "beetle")
             paintedMeadowBeetle?.let { return it }
-        if ((meadow || slate || usesFaithfulTerracottaMaze(level, mode)) && asset == "enemy_9" && alien.creatureType == 9 && alien.creatureVariant == 3 &&
+        val lateArcade = !previewRedesign && mode == Mode.ADVENTURE && ArenaBrickArt.isLateAdventure(level)
+        if ((meadow || slate || usesFaithfulTerracottaMaze(level, mode) || lateArcade) &&
+            asset == "enemy_9" && alien.creatureType == 9 && alien.creatureVariant == 3 &&
             stockAtlas(asset) == "alien" && stockAtlas("enemy_7") == "alien")
             paintedStageTwoAlien?.let { return it }
         if ((grassKeep || usesFaithfulSteelWorks(level, mode) || usesFaithfulPipeWorks(level, mode) ||
@@ -644,7 +647,8 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     internal fun arenaLighting(level: Level, mode: Mode, authoredBackdrop: Boolean): ArenaLighting? {
         if (previewRedesign || mode != Mode.ADVENTURE) return null
         val stageOne = level.index == 0 && level.sourceSha256 == ArenaBrickArt.STAGE_SHA
-        val laterStage = authoredBackdrop && usesFaithfulLaterArcade(level, mode)
+        val laterStage = (authoredBackdrop && usesFaithfulLaterArcade(level, mode)) ||
+            ArenaBrickArt.isLateAdventure(level)
         val manifold = usesFaithfulManifold(level, mode)
         return if (stageOne || laterStage) ArenaLighting(level,
             usesFaithfulSteelWorks(level, mode) || usesFaithfulPipeWorks(level, mode) || manifold,

@@ -450,6 +450,26 @@ def check_stage13_materials(folder):
     print("PASS Stage 13: 43 steel diamonds, 33 matte teal clusters and unchanged gates")
 
 
+def check_final_arcade_stones():
+    code = (ROOT / "app/src/main/java/it/pryder/explodearena/ArenaBrickArt.kt").read_text()
+    for index, count in enumerate((51, 58, 90, 42), start=14):
+        raw = (ASSETS / f"levels/lvl{index:03}.json").read_bytes()
+        level = json.loads(raw)
+        require(f'STAGE{index+1}_SHA = "{hashlib.sha256(raw).hexdigest()}"' in code,
+                f"Stage {index+1} fingerprint changed")
+        layer = level["layers"][3]
+        require(level["brickLayers"] == [3] and (layer["x"], layer["y"]) == (0, 0),
+                f"Stage {index+1} dynamic layer moved")
+        require(level["grid"].count(2) == count, f"Stage {index+1} stone count changed")
+        for i, cell in enumerate(level["grid"]):
+            y, x = divmod(i, level["gridW"])
+            signature = tuple(layer["tiles"][(2*y+dy)*layer["w"]+2*x+dx]
+                              for dy in (0, 1) for dx in (0, 1))
+            require((signature == (751, 752, 766, 767)) == (cell == 2),
+                    f"Stage {index+1} stone mask mismatch at {x},{y}")
+    print("PASS stages 15-18: 241 shared stones match the original collision cells")
+
+
 def check_stage14_steel():
     raw = (ASSETS / "levels/lvl013.json").read_bytes()
     level = json.loads(raw)
@@ -1359,6 +1379,7 @@ if __name__ == "__main__":
     check_stage10_shared_art()
     check_stage12_steel()
     check_stage14_steel()
+    check_final_arcade_stones()
     check_stage01_skater()
     check_stage01_girl()
     check_stage01_fatman()

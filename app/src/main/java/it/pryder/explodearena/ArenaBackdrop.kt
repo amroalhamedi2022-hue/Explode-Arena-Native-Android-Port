@@ -53,14 +53,23 @@ internal class ArenaBackdrop private constructor(
                 val runtime = Runtime.getRuntime()
                 val available = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())
                 val sample = spec.sampleSize(bounds.outWidth, bounds.outHeight, available)
+                val registerGate = level.index == 3 && sha == ArenaBrickArt.STAGE04_SHA &&
+                    bounds.outWidth == 1568 && bounds.outHeight == 1280 && sample == 1
                 assets.open("$base.png").use { source ->
                     BitmapFactory.decodeStream(source, null, BitmapFactory.Options().apply {
                         inScaled = false
                         inSampleSize = sample
+                        inMutable = registerGate
                         inPreferredConfig = Bitmap.Config.ARGB_8888
                     })
                 }?.let { bitmap ->
                     if (!bitmap.hasAlpha() && spec.accepts(bound, bitmap.width, bitmap.height)) {
+                        if (registerGate) with(MeadowGateRegistration) {
+                            val patch = IntArray(WIDTH * HEIGHT)
+                            bitmap.getPixels(patch, 0, WIDTH, LEFT, TOP, WIDTH, HEIGHT)
+                            align(patch)
+                            bitmap.setPixels(patch, 0, WIDTH, LEFT, TOP, WIDTH, HEIGHT)
+                        }
                         // Only full, opaque images can safely share mip levels.
                         // Never mix neighboring animation frames or tile edges.
                         if (bitmap.width >= level.width * 6) bitmap.setHasMipMap(true)

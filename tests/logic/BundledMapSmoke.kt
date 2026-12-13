@@ -28,6 +28,32 @@ internal fun testBundledMaps(path: String) {
         }
     }
     check(maps.keys == (ArenaCatalog.adventure + ArenaCatalog.battle).toSet())
+    var gates = 0
+    var sideExits = 0
+    for (id in ArenaCatalog.adventure) {
+        val level = maps.getValue(id).level()
+        val game = Game(Assets(level), Mode.ADVENTURE, id, "worker", 0)
+        val canvas = android.graphics.Canvas()
+        game.draw(canvas, android.graphics.Paint())
+        fun wall(x: Int, y: Int) = x in 0 until level.gridW && y in 0 until level.gridH &&
+            level.cell(x, y) == Level.WALL
+        for (door in level.objects.filter { it.kind == 69 }) {
+            val x = door.cx
+            val y = door.cy
+            val across = wall(x - 1, y) && wall(x + 1, y)
+            val along = wall(x, y - 1) && wall(x, y + 1)
+            check(across xor along) { "Ambiguous gate $id ($x,$y)" }
+            val sprite = if (across) "door_h" else "door_v"
+            check(canvas.spriteSamples.count {
+                it.name == sprite && it.x == x * 16 + 8f && it.y == y * 16 + 8f
+            } == 1) { "Wrong gate position or orientation $id ($x,$y)" }
+            if (x == 0 || x == level.gridW - 1) sideExits++
+            gates++
+        }
+    }
+    check(gates == 46 && sideExits == 7)
+    println("PASS $gates adventure gates including $sideExits side exits")
+
     run {
         val rolls = Stage01RewardRolls()
         val g = Game(Assets(maps.getValue(0).level()), Mode.ADVENTURE, 0, "worker", 0,
