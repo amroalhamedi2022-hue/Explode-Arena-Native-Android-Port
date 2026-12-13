@@ -17,6 +17,7 @@ internal class ArenaLighting(
     private val level: Level,
     private val steelWorks: Boolean = false,
     private val directionalActors: Boolean = false,
+    private val foundry: Boolean = false,
 ) {
     private val field = ArenaLightField(level.width,level.height)
     private val bitmap = Bitmap.createBitmap(field.width,field.height,Bitmap.Config.ARGB_8888)
@@ -138,6 +139,37 @@ internal class ArenaLighting(
                 }
             }
             drawTick=tick
+        }
+        if (foundry && lights.isNotEmpty()) drawReflections(c)
+    }
+
+    private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(255, 205, 136)
+        strokeCap = Paint.Cap.ROUND
+        strokeWidth = .65f
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
+    }
+
+    // Draw only on the exposed milled edges, behind live objects. The light
+    // field already accounts for solid tiles, breakables and moving gates.
+    private fun drawReflections(c: Canvas) {
+        for (i in fixedWalls.indices) {
+            if (!fixedWalls[i]) continue
+            val cx = i % level.gridW
+            val cy = i / level.gridW
+            val x = cx * 16f
+            val y = cy * 16f
+            for (edge in 0..3) {
+                val alpha = field.rimAlpha(cx, cy, edge)
+                if (alpha == 0) continue
+                rim.alpha = alpha
+                when (edge) {
+                    0 -> if (!wallAt(cx-1, cy)) c.drawLine(x+.7f, y+1, x+.7f, y+11, rim)
+                    1 -> if (!wallAt(cx+1, cy)) c.drawLine(x+15.3f, y+1, x+15.3f, y+11, rim)
+                    2 -> if (!wallAt(cx, cy-1)) c.drawLine(x+1, y+.6f, x+15, y+.6f, rim)
+                    3 -> if (!wallAt(cx, cy+1)) c.drawLine(x+1, y+11.5f, x+15, y+11.5f, rim)
+                }
+            }
         }
     }
 

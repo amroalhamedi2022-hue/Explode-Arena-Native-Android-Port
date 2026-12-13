@@ -55,6 +55,10 @@ class Stage01VisualRun : Instrumentation() {
             "stage12" -> 11
             "stage13" -> 12
             "stage14" -> 13
+            "stage15" -> 14
+            "stage16" -> 15
+            "stage17" -> 16
+            "stage18" -> 17
             else -> 0
         }
         combat = arguments?.getString("scene") == "combat"
@@ -154,6 +158,10 @@ class Stage01VisualRun : Instrumentation() {
                     11 -> 5 to 2
                     12 -> 7 to 4
                     13 -> 12 to 3
+                    14 -> 4 to 3
+                    15 -> 4 to 1
+                    16 -> 4 to 2
+                    17 -> 3 to 1
                     else -> error("No fixture contract for $routeLevel")
                 }
                 fun isOriginalSteelCell(bx: Int, by: Int): Boolean {
@@ -208,6 +216,21 @@ class Stage01VisualRun : Instrumentation() {
                     mapOf((4 to 1) to 10, (6 to 3) to 2))
                 // Read the actual objects selected by Game, not the source PNGs.
                 val original = VisualFixtureLoot.useStockStageArt || VisualFixtureLoot.useStockStageTwoOverlay
+                if (routeLevel in 14..17) {
+                    val background = game.read("background") as ArenaBackdrop
+                    check(background.authored == !original)
+                    val raster = background.read("raster") as Bitmap
+                    val scale = raster.width / game.level.width
+                    check(if (original) scale == 1 else scale == 6 || scale == 3)
+                    check(raster.height == game.level.height * scale)
+                    val runners = game.aliens.filter { it.creatureType == 8 }
+                    check(runners.isNotEmpty())
+                    for (runner in runners) {
+                        val anim = game.assets.stageEnemyMovement(game.level, game.mode, runner, "enemy_8")
+                        check(anim.frames == 32 && anim.w == 32 && anim.h == 36 && anim.ax == 16 && anim.ay == 18)
+                        check(anim.bitmap.width == 1024 * (if (original) 1 else 4))
+                    }
+                }
                 val density = if (original) 1 else 8
                 val strips = game.read("flameAnims") as Map<*, *>
                 check(strips.size == 7)
@@ -459,7 +482,7 @@ class Stage01VisualRun : Instrumentation() {
                     if (routeLevel !in setOf(3, 9) || it != StageRouteFrame.Gate)
                         shot(if (it == StageRouteFrame.Start) "RouteStart" else it.name)
                 }
-                val pickupCount = when (routeLevel) { 7 -> 3; 8, 10 -> 2; else -> gateCount }
+                val pickupCount = when (routeLevel) { 7, 16 -> 3; 8, 10 -> 2; else -> gateCount }
                 check(game.keyItems.size == pickupCount && game.doors.size == gateCount)
                 val taken = game.keyItems.filter { it.taken }
                 val opened = game.doors.filter { it.open }
@@ -482,6 +505,8 @@ class Stage01VisualRun : Instrumentation() {
                     opened.all { door -> taken.any { it.key == door.key } })
                 if (routeLevel == 13) check(centerCaptured && steelCaptured &&
                     taken.map { it.key }.sorted() == listOf(1, 2, 3) && opened.size == 3)
+                if (routeLevel in 14..17) check(opened.any { it.exit } &&
+                    opened.all { door -> taken.any { it.key == door.key } })
                 val label = (routeLevel + 1).toString().padStart(2, '0')
                 finish(Activity.RESULT_OK, Bundle().apply {
                     putString("stream", "STAGE${label}_PASS $enemyCount enemies at encounter; Android bomb and menu taps; isolated route $steps tiles, $blasts blasts, ${taken.size} of $pickupCount pickups, ${opened.size} of $gateCount gates; $states")

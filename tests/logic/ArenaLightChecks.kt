@@ -14,6 +14,13 @@ internal fun checkArenaLights() {
     m.render(source,receiveFaces=true,blocked=wall)
     check(pixel(16,24)>pixel(24,24) && pixel(24,24)==0 && pixel(40,24)==0)
     check(m.energyAt(18f,24f)==pixel(16,24))
+    check(m.rimAlpha(1,1,0) > 0 && m.rimAlpha(1,1,1) == 0)
+    m.render(listOf(ArenaLightField.Light(40f,24f,56,76)),receiveFaces=true,blocked=wall)
+    check(m.rimAlpha(1,1,0) == 0 && m.rimAlpha(1,1,1) > 0)
+    m.render(emptyList(),receiveFaces=true,blocked=wall)
+    check((0..3).all { m.rimAlpha(1,1,it) == 0 })
+    println("PASS foundry highlights follow the illuminated face and clear with the source")
+    m.render(source,receiveFaces=true,blocked=wall)
     val decay = (0..100).map { ArenaLightField.armPower(it / 100f) }
     check(decay.first() == 35 && decay.last() == 0 && decay[60] > 0)
     check(decay.zipWithNext().all { (a,b) -> a >= b && a-b <= 1 })

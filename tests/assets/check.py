@@ -450,6 +450,48 @@ def check_stage13_materials(folder):
     print("PASS Stage 13: 43 steel diamonds, 33 matte teal clusters and unchanged gates")
 
 
+def check_foundry():
+    levels = ASSETS / "levels"
+    for index in range(18):
+        base = f"lvl{index:03d}"
+        path = levels / "hd" / f"{base}.png"
+        require(path.is_file(), f"Missing adventure backdrop {base}")
+        if index < 14:
+            continue
+        data = json.loads((levels / f"{base}.json").read_bytes())
+        require(png_size(path) == (data["width"]*6, data["height"]*6), "Foundry density")
+        layer = data["layers"][1]
+        for gate in (o for o in data["objects"] if o["kind"] == 69):
+            x, y = gate["x"]//16, gate["y"]//16
+            require(data["grid"][y*data["gridW"]+x] != 1 and
+                    layer["tiles"][2*y*layer["w"]+2*x] < 0, f"Static gate obstruction {base} {x},{y}")
+    anim = ASSETS / "anim"
+    meta = json.loads((anim / "meta.json").read_text())
+    for name in ("alien_big", "enemy_8"):
+        require(tuple(meta[name][k] for k in ("w","h","frames","ax","ay")) == (32,36,32,16,18),
+                "Large runner contract changed")
+    sheet = anim / "hd/arcade15/enemy_8-variant3.png"
+    require(png_size(sheet) == (4096,144), "Large runner atlas density")
+    old, new = png_rgba_rows(anim / "alien_big.png"), png_rgba_rows(sheet)
+    poses = set()
+    for frame in range(32):
+        start = frame * 128 * 4
+        pose = b"".join(row[start:start+512] for row in new)
+        poses.add(hashlib.sha256(pose).digest())
+        require(not any(row[start+3] or row[start+511] for row in new), "Runner touches adjacent frame")
+        def body(rows, d):
+            return {(x,y) for y in range(36) for x in range(32)
+                    if rows[y*d+d//2][((frame*32+x)*d+d//2)*4+3] > 128}
+        a, b = body(old,1), body(new,4)
+        for axis in (0,1):
+            def center(points):
+                return sum(p[axis] for p in points) / len(points)
+            require(abs(center(a)-center(b)) <= 2, f"Runner centroid drift {frame}")
+        require(len(a & b) > len(a | b)*.55, f"Runner silhouette misplaced {frame}")
+    require(len(poses) == 32, "Repeated poses in runner cycle")
+    print("PASS 18 adventure backdrops, 4 foundry registrations and 32 distinct large runner poses")
+
+
 def check_final_arcade_stones():
     code = (ROOT / "app/src/main/java/it/pryder/explodearena/ArenaBrickArt.kt").read_text()
     for index, count in enumerate((51, 58, 90, 42), start=14):
@@ -1380,6 +1422,7 @@ if __name__ == "__main__":
     check_stage12_steel()
     check_stage14_steel()
     check_final_arcade_stones()
+    check_foundry()
     check_stage01_skater()
     check_stage01_girl()
     check_stage01_fatman()

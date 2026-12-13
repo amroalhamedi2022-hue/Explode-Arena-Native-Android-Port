@@ -277,7 +277,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     }
 
     internal fun stageFootDust(level: Level, mode: Mode): Anim? =
-        if (usesFaithfulMeadow(level, mode)) meadowDust else null
+        if (level.index in 0..5 && usesFaithfulArcadeArt(level, mode)) meadowDust else null
 
     private fun usesFaithfulSlateHalls(level: Level, mode: Mode): Boolean =
         !previewRedesign && mode == Mode.ADVENTURE && level.index == 4 &&
@@ -330,6 +330,16 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         val m = meta.getJSONObject(name)
         val strip = SpriteStrip(m.getInt("w"), m.getInt("h"), m.getInt("frames"))
         hdStrip("anim/hd/arcade02/enemy_7-variant3.png", strip, 4)?.let {
+            Anim(it, strip.width, strip.height, strip.frames, m.getInt("ax"), m.getInt("ay"))
+        }
+    }
+
+    // Keep the large runner's own 32x36 frame box and pivot, even when its
+    // direction table shares timing with the smaller alien.
+    private val paintedLargeRunner by lazy {
+        val m = meta.getJSONObject("enemy_8")
+        val strip = SpriteStrip(m.getInt("w"), m.getInt("h"), m.getInt("frames"))
+        hdStrip("anim/hd/arcade15/enemy_8-variant3.png", strip, 4)?.let {
             Anim(it, strip.width, strip.height, strip.frames, m.getInt("ax"), m.getInt("ay"))
         }
     }
@@ -559,6 +569,9 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
             stockAtlas("enemy_11") == "beetle" && stockAtlas("enemy_10") == "beetle")
             paintedMeadowBeetle?.let { return it }
         val lateArcade = !previewRedesign && mode == Mode.ADVENTURE && ArenaBrickArt.isLateAdventure(level)
+        if (lateArcade && asset == "enemy_8" && alien.creatureType == 8 &&
+            alien.creatureVariant == 3 && stockAtlas(asset) == "alien_big")
+            paintedLargeRunner?.let { return it }
         if ((meadow || slate || usesFaithfulTerracottaMaze(level, mode) || lateArcade) &&
             asset == "enemy_9" && alien.creatureType == 9 && alien.creatureVariant == 3 &&
             stockAtlas(asset) == "alien" && stockAtlas("enemy_7") == "alien")
@@ -652,7 +665,8 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         val manifold = usesFaithfulManifold(level, mode)
         return if (stageOne || laterStage) ArenaLighting(level,
             usesFaithfulSteelWorks(level, mode) || usesFaithfulPipeWorks(level, mode) || manifold,
-            directionalActors = stageOne || laterStage) else null
+            directionalActors = stageOne || laterStage,
+            foundry = authoredBackdrop && ArenaBrickArt.isLateAdventure(level)) else null
     }
     internal fun backdrop(level: Level) = ArenaBackdrop.load(am, level, tiles)
 

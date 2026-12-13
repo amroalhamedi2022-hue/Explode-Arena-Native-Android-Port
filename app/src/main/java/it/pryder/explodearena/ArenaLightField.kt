@@ -76,6 +76,15 @@ internal class ArenaLightField(worldW: Int, worldH: Int) {
         strength[(y.toInt()/SAMPLE).coerceIn(0,height-1)*width +
             (x.toInt()/SAMPLE).coerceIn(0,width-1)]
 
+    /** Sample the four bevels just inside a solid cell. A blocked face
+     * receives no reflection, even if the opposite face is fully illuminated. */
+    fun rimAlpha(cx: Int, cy: Int, edge: Int): Int {
+        val u = when (edge) { 0 -> 2f; 1 -> 14f; else -> 8f }
+        val v = when (edge) { 2 -> 2f; 3 -> 14f; else -> 8f }
+        val energy = energyAt(cx * 16f + u, cy * 16f + v)
+        return (energy * energy / 9).coerceAtMost(100)
+    }
+
     /** Restrained receiver response from the same occluded field as the sand. */
     fun propGrade(x: Float, y: Float): Int = (energyAt(x, y) / 5).coerceIn(0, 8)
 
