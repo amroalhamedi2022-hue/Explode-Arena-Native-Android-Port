@@ -33,7 +33,11 @@ internal class ArenaBackdrop private constructor(
         private fun authored(assets: AssetManager, level: Level): Bitmap? {
             val sha = level.sourceSha256 ?: return null
             val spec = ArenaRasterSpec(level.width, level.height, sha)
-            val base = String.format(Locale.ROOT, "levels/hd/lvl%03d", level.index)
+            val battle = ArenaBrickArt.isBattle(level)
+            val folder = if (battle) "battle" else "hd"
+            val base = String.format(Locale.ROOT, "levels/$folder/lvl%03d", level.index)
+            val path = if (battle) "$base.jpg" else "$base.png"
+            val mime = if (battle) "image/jpeg" else "image/png"
             return try {
                 // Exactly one SHA-256 and optional LF; never decode art that belongs to a different map revision.
                 val bound = assets.open("$base.sha256").use { stream ->
@@ -48,14 +52,14 @@ internal class ArenaBackdrop private constructor(
                 }
                 if (sha != bound) return null
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true; inScaled = false }
-                assets.open("$base.png").use { BitmapFactory.decodeStream(it, null, bounds) }
-                if (!spec.accepts(bound, bounds.outWidth, bounds.outHeight) || bounds.outMimeType != "image/png") return null
+                assets.open(path).use { BitmapFactory.decodeStream(it, null, bounds) }
+                if (!spec.accepts(bound, bounds.outWidth, bounds.outHeight) || bounds.outMimeType != mime) return null
                 val runtime = Runtime.getRuntime()
                 val available = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())
                 val sample = spec.sampleSize(bounds.outWidth, bounds.outHeight, available)
                 val registerGate = level.index == 3 && sha == ArenaBrickArt.STAGE04_SHA &&
                     bounds.outWidth == 1568 && bounds.outHeight == 1280 && sample == 1
-                assets.open("$base.png").use { source ->
+                assets.open(path).use { source ->
                     BitmapFactory.decodeStream(source, null, BitmapFactory.Options().apply {
                         inScaled = false
                         inSampleSize = sample

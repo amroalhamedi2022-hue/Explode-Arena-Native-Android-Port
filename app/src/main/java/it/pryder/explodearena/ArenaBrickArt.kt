@@ -98,6 +98,34 @@ internal class ArenaBrickArt private constructor(
             Art("levels/hd/lvl003/fieldstone-weathered.png", fieldstone.tiles))
         private const val MEADOW_GRASS = "levels/hd/lvl003/ground-foreground.png"
 
+        private val battleHashes = arrayOf(
+        "6a26c38a3f1af1e4bd39238855fc09abaabc60a621cc949e0ba67f35f3714fc9", // lvl018
+        "5fbd5c88218599cef106f16a4b1382b7c35af5fcec19190a6e0ae186ce72ca0f", // lvl019
+        "f04d1a32213393c77a906ffc3f3ab25ff8e2b41adf2754507cdf2d14a6f83e2b", // lvl020
+        "63ae7a9e0db6e56028b3ca6e815d98b2fcd0fec8d3c7b6a830c030255637a8c8", // lvl021
+        "6dbcbd8037ab38361dc3de72714e891d2975826181574d1bdcab30144be9589e", // lvl022
+        "42dccc9a95851eeefd04791e0fcda9a3deb25462aee7c6432ac9dc5fde7e159d", // lvl023
+        "7d87ee702baa0cbabe67f297b25e78646b4e62ec14bf1960cf862d927e5e85af", // lvl024
+        "c5500d355fecc6e4aa5361002c085eac7ae680eb314df1d39088e037ced2a566", // lvl025
+        "dd544a86f3a240540276243922d4d0988189b91bd6a821f3c92400c60fd9c28d", // lvl026
+        "16535e83c062b9cf7f8c336926814249ab576ba521c6cafef104f01e73f9ad80", // lvl027
+        "7465d0202108175e61104c21109574b52cc0ae3d23e62d133c0f0bd22c050d82", // lvl028
+        "c0306a185bbbbdbd8d83312b368df4647a01e99cc23ae34567d00ea3ee70bd9e", // lvl029
+        "060e89ef9fb5165ebb1769b280149ff1efa82ba76091438ec1bf8f0312e38ed6", // lvl030
+        "b229889967dbfc3270e360c2659648ff747c50d1e99e836acebab102605ef9cf", // lvl031
+        "8028097a89586b63f7e9b17b6124dc3f910f184f7c4f56257f013f374c5e7406", // lvl032
+        "8e1adcda22216129f3bc6a29c5c03670f91391671188cf40f009c79e00b605c4", // lvl033
+        "ac775dc227a02f1f0ada19496e5e5d426d2b759983aa1d7681a70e0ab3c02208", // lvl034
+        "7c89dd61155eb1a7f266adc2edeb9b7ebf371288faf0acfb6339774f0fdd21ae", // lvl035
+        "481f7b23eb221303d2bffad6e937730ad23dd202c339832e113ca95499f67ff3", // lvl036
+        "014bd3bdb1301ebf95a61c7bbe939a04766e66cb692dcf3ee4f1a7af6bb69e63", // lvl037
+        "0fe838a0938df31fbff49725aa25a0bbe78fdcaa1bd9db654f962a1e2997b2df", // lvl038
+        "a681395db2e915ca7870651aa7829a140468f031d2fbee89bfc6dcccda97bd0f", // lvl039
+        "1fe5c97c072adb2329684359c9a2616cc05d4ad53bc19ac03b5f16ad0fd0104d", // lvl040
+        )
+        fun isBattle(level: Level) = level.index in 18..40 &&
+            level.sourceSha256 == battleHashes[level.index - 18]
+
         fun load(assets: AssetManager, level: Level, brickLayers: Set<Int>,
                  previewRedesign: Boolean): ArenaBrickArt? {
             val materials = when {
@@ -116,6 +144,15 @@ internal class ArenaBrickArt private constructor(
                 level.index == 11 && level.sourceSha256 == STAGE12_SHA -> listOf(steelDiamond)
                 level.index == 12 && level.sourceSha256 == STAGE13_SHA -> listOf(steelDiamond, tealCluster)
                 level.index == 13 && level.sourceSha256 == STAGE14_SHA -> listOf(steelDiamond)
+                !previewRedesign && isBattle(level) -> when (level.index) {
+                    18,23,24,28,31,39 -> listOf(slateShard)
+                    19,36 -> shared(STAGE02_BRICK)
+                    20,21,27,35 -> meadow
+                    22,32 -> listOf(sunstone)
+                    29 -> listOf(steelDiamond)
+                    34 -> listOf(tealCluster)
+                    else -> return null
+                }
                 !previewRedesign && isLateAdventure(level) -> shared(STAGE02_BRICK)
                 else -> return null
             }

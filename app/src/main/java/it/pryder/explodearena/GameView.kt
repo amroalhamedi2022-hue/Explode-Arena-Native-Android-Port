@@ -722,15 +722,16 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         val g = game ?: return
         c.drawColor(Color.BLACK)
         val p = g.cameraTarget()
+        val fraction = if (g.paused || g.finished) 1f else arenaClock.fraction
         val viewW = VIEW_W
         val lw = g.level.width; val lh = g.level.height
-        val camX = if (lw <= viewW) -(viewW - lw) / 2f else (p.x - viewW / 2f).coerceIn(0f, (lw - viewW).toFloat())
-        val camY = if (lh <= viewH) -(viewH - lh) / 2f else (p.y - viewH / 2f).coerceIn(0f, (lh - viewH).toFloat())
+        val camX = if (lw <= viewW) -(viewW - lw) / 2f else (p.renderX(fraction) - viewW / 2f).coerceIn(0f, (lw - viewW).toFloat())
+        val camY = if (lh <= viewH) -(viewH - lh) / 2f else (p.renderY(fraction) - viewH / 2f).coerceIn(0f, (lh - viewH).toFloat())
         c.save()
         c.clipRect(0, 0, width, gameH)
         c.scale(scale, scale)
         c.translate(-camX, -camY)
-        g.draw(c, pixel, arenaLighting)
+        g.draw(c, pixel, arenaLighting, fraction)
         c.restore()
 
         val modernLayout = if (assets.previewRedesign && g.mode == Mode.ADVENTURE && g.level.index == 0 &&

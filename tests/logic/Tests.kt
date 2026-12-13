@@ -1,6 +1,12 @@
 package it.pryder.explodearena
 fun obj(k:Int,x:Int,y:Int,key:Int=0,exit:Boolean=false,id:Int=0)=Obj(k,x*16+8,y*16+8,key,exit,id)
 fun main(args: Array<String>){
+    val interpolated = Walker(3, 3, 40f)
+    interpolated.beginStep()
+    interpolated.x += 2f
+    check(interpolated.renderX(.5f) == 57f && interpolated.x == 58f)
+    interpolated.y += 16f
+    check(interpolated.renderX(.5f) == 58f && interpolated.renderY(.5f) == 72f)
  checkArenaLights()
  checkPaintedCostumes()
  val foot=SpriteFootprint.fromAlpha(16,24) { x,y -> x in 6..9 && y in 15..21 }

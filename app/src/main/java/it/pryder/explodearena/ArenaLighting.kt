@@ -379,10 +379,9 @@ internal class ArenaLighting(
         if (foot == null) {
             contact(c, spriteX, fallbackY, fallbackRx, 2.2f, actorsReact)
         } else {
-            // Snap to the sprite's actual destination before projecting; using
-            // the unsnapped mover position can detach the boot by one pixel.
-            val x = (spriteX - art.ax).toInt() + foot.x
-            val y = (spriteY - art.ay).toInt() + foot.y
+            // Share the actor's origin, including subpixel placement for HD strips.
+            val x = art.origin(spriteX, art.ax) + foot.x
+            val y = art.origin(spriteY, art.ay) + foot.y
             val ry = (foot.radius * .38f).coerceIn(1.45f, 2.25f)
             contact(c, x, y, foot.radius, ry, actorsReact)
         }

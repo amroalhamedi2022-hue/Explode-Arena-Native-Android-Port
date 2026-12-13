@@ -665,7 +665,7 @@ def check_animation_strips():
     fx = {f"flame_{n}": (16, 16, 14, 8, 8)
           for n in ("center", "h", "v", "right", "left", "up", "down")}
     fx["brick_smoke"] = (32, 32, 20, 16, 16)
-    require({p.name for p in arcade.iterdir()} == ({f"{name}.png" for name in contracts | fx} | {"worker", "actors", "pickups", "deployed", "faithful-flame", "faithful-worker", "faithful-pickups", "faithful-doors", "faithful-effects", "faithful-special", "faithful-skater", "faithful-girl", "faithful-fatman", "faithful-result"}),
+    require({p.name for p in arcade.iterdir()} == ({f"{name}.png" for name in contracts | fx} | {"plumes", "worker", "actors", "pickups", "deployed", "faithful-flame", "faithful-worker", "faithful-pickups", "faithful-doors", "faithful-effects", "faithful-special", "faithful-skater", "faithful-girl", "faithful-fatman", "faithful-result"}),
             "Missing or unregistered stage 1 object artwork")
     check_stage01_doors(anim, arcade, meta)
     result = arcade / "faithful-result"
@@ -1411,7 +1411,54 @@ def check_stage04_enemies():
     print("PASS Stage 4 worm/beetle: 48 new 8× registered poses and compatible shared alien")
 
 
+def check_battle_and_plumes():
+    registry = (ROOT / "app/src/main/java/it/pryder/explodearena/ArenaBrickArt.kt").read_text()
+    hashes = []
+    for index in range(18, 41):
+        stem = f"lvl{index:03}"
+        source = (ASSETS / f"levels/{stem}.json").read_bytes()
+        spec = json.loads(source)
+        folder = ASSETS / "levels/battle"
+        digest = hashlib.sha256(source).hexdigest()
+        hashes.append(digest)
+        require((folder / (stem + ".sha256")).read_text() == digest + "\n", f"{stem} registration")
+        data = (folder / (stem + ".jpg")).read_bytes()
+        require(data[:2] == b"\xff\xd8" and data[-2:] == b"\xff\xd9", f"{stem} incomplete JPEG")
+        pos = 2
+        while pos < len(data) and data[pos:pos+2] != b"\xff\xc0":
+            length = int.from_bytes(data[pos+2:pos+4], "big")
+            require(length >= 2, f"{stem} corrupt marker")
+            pos += 2 + length
+        h, w = struct.unpack_from(">HH", data, pos + 5)
+        require((w, h) == (6*spec["width"], 6*spec["height"]), f"{stem} world registration")
+        require(w*h*4 <= 32*1024*1024 and max(w,h) <= 4096, f"{stem} raster budget")
+    table = registry.split("private val battleHashes = arrayOf(")[1].split(")")[0]
+    require([line.split('"')[1] for line in table.splitlines() if '"' in line] == hashes, "Battle hash order")
+    print("PASS 23 Battle JPEGs at 6x, exact source bindings and size budgets")
+
+    folder = ASSETS / "anim/hd/arcade01/plumes"
+    parts = {}
+    for part in ("center","h","v","left","right","up","down"):
+        path = folder / f"flame_{part}.png"
+        require(png_size(path) == (1792,128), f"{part} plume strip")
+        parts[part] = png_rgba_rows(path)
+    for f in range(14):
+        left = f*512
+        right = left+512
+        def sides(part):
+            rows = parts[part]
+            return (b"".join(r[left:left+4] for r in rows), b"".join(r[right-4:right] for r in rows),
+                    rows[0][left:right], rows[-1][left:right])
+        for axis, first, last, offset in (("h","left","right",0), ("v","up","down",2)):
+            seam = sides(axis)[offset]
+            for name, side in ((axis,1), ("center",0), ("center",1), (first,1), (last,0)):
+                require(sides(name)[offset+side] == seam, f"{name} open seam in frame {f}")
+            require(max(seam[3::4]) > 0, f"Empty {axis} frame {f}")
+    print("PASS 98 plume frames with continuous RGBA joins for all four directions")
+
+
 if __name__ == "__main__":
+    check_battle_and_plumes()
     check_stage02_alien()
     check_stage04_enemies()
     check_stage05_shared_art()

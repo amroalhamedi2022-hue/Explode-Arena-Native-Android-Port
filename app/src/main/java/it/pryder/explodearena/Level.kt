@@ -76,6 +76,7 @@ class Level(
         if (raw < 0) return false
         val id = raw and 4095
         when (index) {
+            20, 21, 26, 27, 33, 35 -> if (!ArenaBrickArt.isBattle(this)) return false
             in 0..2 -> if (id !in 649..740) return false
             in 3..5 -> if (id !in 115..206) return false
             else -> return false

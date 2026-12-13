@@ -18,7 +18,7 @@ import org.json.JSONObject
 /** Animazione originale: striscia orizzontale di frame + punto di ancoraggio. */
 class Anim(val bitmap: Bitmap, val w: Int, val h: Int, val frames: Int, val ax: Int, val ay: Int) {
     private val src = Rect()
-    private val dst = Rect()
+    private val dst = android.graphics.RectF()
     private val strip = SpriteStrip(w, h, frames)
     private val density = requireNotNull(strip.density(bitmap.width, bitmap.height)) { "Invalid sprite dimensions" }
     private val upscaledPaint by lazy { Paint() }
@@ -51,11 +51,14 @@ class Anim(val bitmap: Bitmap, val w: Int, val h: Int, val frames: Int, val ax: 
         }
     }
 
+    internal fun origin(value: Float, anchor: Int): Float =
+        if (density == 1) (value - anchor).toInt().toFloat() else value - anchor
+
     /** Disegna il frame con l'ancoraggio sul punto (x, y) del livello. */
     fun draw(c: Canvas, frame: Int, x: Float, y: Float, paint: Paint) {
         setSource(frame)
-        val left = (x - ax).toInt()
-        val top = (y - ay).toInt()
+        val left = origin(x, ax)
+        val top = origin(y, ay)
         dst.set(left, top, left + w, top + h)
         c.drawBitmap(bitmap, src, dst, rasterPaint(paint))
     }
@@ -104,7 +107,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         loadAnim(name, metaKey, hd)
     }
 
-    /** One validated effect family for every registered Adventure map.
+    /** One validated effect family for every registered map.
      * Keep the stage-specific preview and unregistered fallback untouched. */
     internal fun stageEffect(level: Level, mode: Mode, name: String): Anim {
         if (usesFaithfulArcadeArt(level, mode)) {
@@ -159,17 +162,19 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
 
     // These are seven parts of one cross. Don't mix one HD arm with stock
     // neighbors if a strip is missing, damaged, or for a different atlas.
-    private val faithfulFlames by lazy {
+    private val faithfulFlames by lazy { flameFamily("plumes") ?: flameFamily("faithful-flame").orEmpty() }
+
+    private fun flameFamily(folder: String): Map<String, Anim>? {
         val pack = LinkedHashMap<String, Anim>()
         for (name in faithfulFlameNames) {
-            val strip = authoredStageStrip(name, "faithful-flame/$name", density = 8)
+            val strip = authoredStageStrip(name, "$folder/$name", density = 8)
             if (strip == null) {
                 pack.values.forEach { it.bitmap.recycle() }
-                return@lazy emptyMap()
+                return null
             }
             pack[name] = strip
         }
-        pack
+        return pack
     }
 
     private fun loadAnim(name: String, metaKey: String, hdPath: String?, density: Int = 8): Anim {
@@ -277,7 +282,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     }
 
     internal fun stageFootDust(level: Level, mode: Mode): Anim? =
-        if (level.index in 0..5 && usesFaithfulArcadeArt(level, mode)) meadowDust else null
+        if ((level.index in 0..5 || mode == Mode.BATTLE) && usesFaithfulArcadeArt(level, mode)) meadowDust else null
 
     private fun usesFaithfulSlateHalls(level: Level, mode: Mode): Boolean =
         !previewRedesign && mode == Mode.ADVENTURE && level.index == 4 &&
@@ -323,7 +328,8 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
             (!previewRedesign && mode == Mode.ADVENTURE && ArenaBrickArt.isLateAdventure(level))
 
     internal fun usesFaithfulArcadeArt(level: Level, mode: Mode) =
-        usesFaithfulStageOne(level, mode) || usesFaithfulLaterArcade(level, mode)
+        usesFaithfulStageOne(level, mode) || usesFaithfulLaterArcade(level, mode) ||
+            (!previewRedesign && mode == Mode.BATTLE && ArenaBrickArt.isBattle(level))
 
     private val paintedStageTwoAlien by lazy {
         val name = "enemy_7"
@@ -492,9 +498,7 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         loadFaithfulDirectionalHero("faithful-fatman", listOf("fatman", "original_12", "original_13", "original_14", "original_15", "original_16"))
     }
 
-    private var paintedCostumeHero: String? = null
-    private var paintedCostumeColor = -1
-    private var paintedCostume = emptyMap<String,Anim>()
+    private val outfits = android.util.LruCache<String, Map<String, Anim>>(4)
 
     private fun recolorPaint(name: String, art: Anim, color: Int): Anim? {
         val density = 8
@@ -531,9 +535,9 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         }
         if (fighter.color == 0) return base[asset]
         if (asset !in base) return null
-        // Adventure has one human. Keep a single alternate costume pack,
-        // produced on first access, with no persistent duplicate texture sheets.
-        if (fighter.character != paintedCostumeHero || fighter.color != paintedCostumeColor) {
+        val key = "${fighter.character}:${fighter.color}"
+        var outfit = outfits.get(key)
+        if (outfit == null) {
             val built = linkedMapOf<String, Anim>()
             for ((name, art) in base) {
                 val colored = recolorPaint(name,art,fighter.color)
@@ -544,11 +548,10 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
                 }
                 built[name] = colored
             }
-            paintedCostume = built
-            paintedCostumeHero = fighter.character
-            paintedCostumeColor = fighter.color
+            outfits.put(key, built)
+            outfit = built
         }
-        return paintedCostume[asset]
+        return outfit[asset]
     }
 
     internal fun stageEnemyMovement(level: Level, mode: Mode, alien: Alien, asset: String): Anim {
@@ -658,9 +661,9 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
 
     fun level(i: Int) = Level.load(am, i, previewRedesign)
     internal fun arenaLighting(level: Level, mode: Mode, authoredBackdrop: Boolean): ArenaLighting? {
-        if (previewRedesign || mode != Mode.ADVENTURE) return null
+        if (previewRedesign || (mode != Mode.ADVENTURE && !ArenaBrickArt.isBattle(level))) return null
         val stageOne = level.index == 0 && level.sourceSha256 == ArenaBrickArt.STAGE_SHA
-        val laterStage = (authoredBackdrop && usesFaithfulLaterArcade(level, mode)) ||
+        val laterStage = (authoredBackdrop && usesFaithfulArcadeArt(level, mode)) ||
             ArenaBrickArt.isLateAdventure(level)
         val manifold = usesFaithfulManifold(level, mode)
         return if (stageOne || laterStage) ArenaLighting(level,

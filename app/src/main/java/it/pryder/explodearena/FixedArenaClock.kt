@@ -23,5 +23,7 @@ internal class FixedArenaClock {
         return steps
     }
 
+    val fraction get() = pendingNanos.toFloat() / STEP_NANOS
+
     fun reset() { pendingNanos = 0L }
 }

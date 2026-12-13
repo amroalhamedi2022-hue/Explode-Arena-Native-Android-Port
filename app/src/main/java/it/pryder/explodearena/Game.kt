@@ -229,6 +229,12 @@ val DEATH_SOUND = mapOf(
 open class Walker(var cx: Int, var cy: Int, var speed: Float) {
     var x = cx * Level.CELL + 8f
     var y = cy * Level.CELL + 8f
+    private var previousX = x
+    private var previousY = y
+    fun beginStep() { previousX = x; previousY = y }
+    private fun jumped() = kotlin.math.abs(x - previousX) + kotlin.math.abs(y - previousY) >= Level.CELL / 2f
+    fun renderX(t: Float) = if (jumped()) x else previousX + (x - previousX) * t
+    fun renderY(t: Float) = if (jumped()) y else previousY + (y - previousY) * t
     var dir = DOWN
     var moving = false
     var tx = cx
@@ -687,6 +693,8 @@ class Game(
 
     fun update(dt: Float) {
         if (finished || paused) return
+        fighters.forEach { it.beginStep() }
+        aliens.forEach { it.beginStep() }
         if (dustPuffs.isNotEmpty()) {
             dustPuffs.forEach { it.age += dt }
             dustPuffs.removeAll { it.age >= .23f }
@@ -1432,7 +1440,7 @@ class Game(
         f.invulnerable <= 0f || (time * 10).toInt() % 2 != 0
 
     // ---------------- disegno ----------------
-    fun draw(c: Canvas, p: Paint, lightingEnabled: Boolean = false) {
+    fun draw(c: Canvas, p: Paint, lightingEnabled: Boolean = false, fraction: Float = 1f) {
         background.draw(c, p)
         val light = if (lightingEnabled) lighting else null
         light?.ground(c, this)
@@ -1449,12 +1457,12 @@ class Game(
             for (a in aliens) if (a.alive) {
                 val clip = OriginalCharacterMotion.enemyMovement(a.creatureType, a.dir, a.visualMoving)
                 light.actorContact(c,assets.stageEnemyMovement(level,mode,a,clip.asset),clip.at(a.visualT),
-                    a.x,a.y-OriginalCharacterMotion.enemyYOffset(a.creatureType),a.y+1.5f,5f)
+                    a.renderX(fraction),a.renderY(fraction)-OriginalCharacterMotion.enemyYOffset(a.creatureType),a.renderY(fraction)+1.5f,5f)
             }
             for (f in fighters) if (f.alive && !f.out && fighterVisible(f)) {
                 val clip = OriginalCharacterMotion.movement(f.character, f.dir, f.visualMoving)
                 light.actorContact(c,assets.fighterMovement(level,mode,f,clip.asset),clip.at(f.visualT),
-                    f.x,f.spriteY,f.y+4f,5.2f)
+                    f.renderX(fraction),(f.renderY(fraction) - 6f),f.renderY(fraction)+4f,5.2f)
             }
             for (b in bonuses) if (b.hidden <= 0f) light.propContact(c,b.cx*16+8f,b.cy*16+12f,4.9f,2.1f)
             for (k in keyItems) if (!k.taken && level.cell(k.cx,k.cy)!=Level.BRICK)
@@ -1528,17 +1536,17 @@ class Game(
                 val clip = OriginalCharacterMotion.enemyMovement(w.creatureType, w.dir, w.visualMoving)
                 val art = assets.stageEnemyMovement(level, mode, w, clip.asset)
                 val frame = clip.at(w.visualT)
-                val spriteY = w.y - OriginalCharacterMotion.enemyYOffset(w.creatureType)
-                if (light == null) art.draw(c, frame, w.x, spriteY, p)
-                else light.drawActor(c, art, frame, w.x, spriteY, w.x, w.y, p)
+                val spriteY = w.renderY(fraction) - OriginalCharacterMotion.enemyYOffset(w.creatureType)
+                if (light == null) art.draw(c, frame, w.renderX(fraction), spriteY, p)
+                else light.drawActor(c, art, frame, w.renderX(fraction), spriteY, w.renderX(fraction), w.renderY(fraction), p)
             } else if (w is Fighter) {
                 if (!w.alive) {
                     if (ctf && w.reappearT >= 0f) {
-                        ctfReappear.draw(c, (w.reappearT * Original.TICKS_PER_SECOND / 2).toInt().coerceAtMost(8), w.x, w.y - 5f, p)
+                        ctfReappear.draw(c, (w.reappearT * Original.TICKS_PER_SECOND / 2).toInt().coerceAtMost(8), w.renderX(fraction), w.renderY(fraction) - 5f, p)
                     } else if (w.dyingT >= 0f) {
                         val clip = OriginalCharacterMotion.death(w.character)
-                        assets.fighterDeath(level, mode, w, clip.asset).draw(c, clip.at(w.dyingT, false), w.x, w.spriteY,
-                            light?.propMaterial(p,w.x,w.y) ?: p)
+                        assets.fighterDeath(level, mode, w, clip.asset).draw(c, clip.at(w.dyingT, false), w.renderX(fraction), (w.renderY(fraction) - 6f),
+                            light?.propMaterial(p,w.renderX(fraction),w.renderY(fraction)) ?: p)
                     }
                     continue
                 }
@@ -1546,10 +1554,10 @@ class Game(
                     val clip = OriginalCharacterMotion.movement(w.character, w.dir, w.visualMoving)
                     val art = assets.fighterMovement(level, mode, w, clip.asset)
                     val frame = clip.at(w.visualT)
-                    if (light == null) art.draw(c, frame, w.x, w.spriteY, p)
-                    else light.drawActor(c, art, frame, w.x, w.spriteY, w.x, w.y, p)
+                    if (light == null) art.draw(c, frame, w.renderX(fraction), (w.renderY(fraction) - 6f), p)
+                    else light.drawActor(c, art, frame, w.renderX(fraction), (w.renderY(fraction) - 6f), w.renderX(fraction), w.renderY(fraction), p)
                 }
-                w.carrying?.let { b -> assets.tintedAnim("flag", teamColor[b.team]).draw(c, Original.ctfFlagFrame(b.t, w.dir), w.x + 4f, w.y - 14f, p) }
+                w.carrying?.let { b -> assets.tintedAnim("flag", teamColor[b.team]).draw(c, Original.ctfFlagFrame(b.t, w.dir), w.renderX(fraction) + 4f, w.renderY(fraction) - 14f, p) }
             }
         }
     }
