@@ -15,7 +15,6 @@ import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import kotlin.math.min
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -115,6 +114,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private val hudTimerPanel = assets.anim("hud_timer")
     private val hudTeamPanel = assets.anim("hud_team_panel")
 
+    private val menuPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val pixel = Paint().apply { isFilterBitmap = false; isAntiAlias = false }
     private val fill = Paint().apply { isAntiAlias = true }
     private val text = Paint().apply {
@@ -160,8 +160,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hgt: Int) {
         synchronized(lock) {
             val fit = min(w / MenuScreen.W.toFloat(), hgt / MenuScreen.H.toFloat())
-            // Prefer an integer scale, preserving the native pixel grid.
-            ms = if (fit >= 1f) floor(fit) else fit
+            // The same fractional scale drives the HD artwork and touch targets.
+            ms = fit
             mox = ((w - MenuScreen.W * ms) / 2f).roundToInt().toFloat()
             moy = ((hgt - MenuScreen.H * ms) / 2f).roundToInt().toFloat()
             scale = w.coerceAtLeast(1) / VIEW_W.toFloat()
@@ -280,7 +280,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         c.translate(mox, moy)
         c.scale(ms, ms)
         c.clipRect(0, 0, MenuScreen.W, MenuScreen.H)
-        assets.menuScreen(index).draw(c, tt, pixel)
+        assets.menuScreen(index).draw(c, tt, menuPaint)
         c.restore()
     }
 
@@ -331,7 +331,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         c.translate(mox, moy)
         c.scale(ms, ms)
         c.clipRect(0, 0, MenuScreen.W, MenuScreen.H)
-        assets.menuScreen(index).drawOriginalLayout(c, screenT, pixel, menuSpark)
+        assets.menuScreen(index).drawOriginalLayout(c, screenT, menuPaint, menuSpark)
         c.restore()
     }
 

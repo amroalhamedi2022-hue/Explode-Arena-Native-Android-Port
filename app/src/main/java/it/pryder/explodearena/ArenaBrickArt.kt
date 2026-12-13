@@ -10,7 +10,7 @@ import java.io.IOException
 
 /** A wholly redrawn breakable cell, never part of the fixed scenery or collision grid. */
 internal class ArenaBrickArt private constructor(
-    private val bitmaps: List<Bitmap>,
+    private val bitmaps: List<List<Bitmap>>,
     private val cells: IntArray,
     private val steelIndex: Int,
     private val width: Int,
@@ -31,7 +31,9 @@ internal class ArenaBrickArt private constructor(
 
     fun draw(canvas: Canvas, cx: Int, cy: Int, paint: Paint): Boolean {
         if (cx !in 0 until width || cy !in 0 until height) return false
-        val bitmap = bitmaps.getOrNull(cells[cy * width + cx]) ?: return false
+        val family = bitmaps.getOrNull(cells[cy * width + cx]) ?: return false
+        val hash = (cx * 73856093) xor (cy * 19349663)
+        val bitmap = family[(hash ushr 7) % family.size]
         val x = cx * Level.CELL
         val y = cy * Level.CELL
         dest.set(x, y, x + Level.CELL, y + Level.CELL)
@@ -45,9 +47,9 @@ internal class ArenaBrickArt private constructor(
         if (grass != null && meadowGrassContact(cx, cy)) {
             // Fixed world-space variation. Neighboring stones need not repeat
             // the same tuft even on a checkerboard of odd grid coordinates.
-            val seed = (cx * 73856093) xor (cy * 19349663)
+            val seed = hash
             val w = 9 + ((seed ushr 7) and 3)
-            val h = 5 + ((seed ushr 12) % 3)
+            val h = 6 + ((seed ushr 12) % 4)
             val left = x + 1 + (seed ushr 16) % (15 - w)
             dest.set(left, y + 16 - h, left + w, y + 16)
             canvas.drawBitmap(grass, null, dest, filtered)
@@ -96,6 +98,8 @@ internal class ArenaBrickArt private constructor(
         private val tealCluster = Art("levels/hd/lvl012/teal-cluster.png", intArrayOf(944, 945, 954, 955))
         private val meadow = listOf(Art("levels/hd/lvl003/sunstone-clean.png", sunstone.tiles),
             Art("levels/hd/lvl003/fieldstone-weathered.png", fieldstone.tiles))
+        private val weathered = meadow[1]
+        private val enamel = meadow[0]
         private const val MEADOW_GRASS = "levels/hd/lvl003/ground-foreground.png"
 
         private val pewter = Art("levels/battle/pewter.png", intArrayOf(1292, 1293, 1302, 1303))
@@ -141,14 +145,14 @@ internal class ArenaBrickArt private constructor(
                 level.index == 1 && level.sourceSha256 == STAGE02_SHA -> shared(STAGE02_BRICK)
                 level.index == 2 && level.sourceSha256 == STAGE03_SHA -> shared(STAGE02_BRICK)
                 level.index == 3 && level.sourceSha256 == STAGE04_SHA -> meadow
-                level.index == 4 && level.sourceSha256 == STAGE05_SHA -> listOf(sunstone)
+                level.index == 4 && level.sourceSha256 == STAGE05_SHA -> listOf(enamel)
                 level.index == 5 && level.sourceSha256 == STAGE06_SHA ->
                     listOf(slateShard)
-                level.index == 6 && level.sourceSha256 == STAGE07_SHA -> listOf(fieldstone)
-                level.index == 7 && level.sourceSha256 == STAGE08_SHA -> listOf(fieldstone)
-                level.index == 8 && level.sourceSha256 == STAGE09_SHA -> listOf(fieldstone, slateShard)
-                level.index == 9 && level.sourceSha256 == STAGE10_SHA -> listOf(fieldstone)
-                level.index == 10 && level.sourceSha256 == STAGE11_SHA -> listOf(steelDiamond, fieldstone)
+                level.index == 6 && level.sourceSha256 == STAGE07_SHA -> listOf(weathered)
+                level.index == 7 && level.sourceSha256 == STAGE08_SHA -> listOf(weathered)
+                level.index == 8 && level.sourceSha256 == STAGE09_SHA -> listOf(weathered, slateShard)
+                level.index == 9 && level.sourceSha256 == STAGE10_SHA -> listOf(weathered)
+                level.index == 10 && level.sourceSha256 == STAGE11_SHA -> listOf(steelDiamond, weathered)
                 level.index == 11 && level.sourceSha256 == STAGE12_SHA -> listOf(steelDiamond)
                 level.index == 12 && level.sourceSha256 == STAGE13_SHA -> listOf(steelDiamond, tealCluster)
                 level.index == 13 && level.sourceSha256 == STAGE14_SHA -> listOf(steelDiamond)
@@ -156,7 +160,7 @@ internal class ArenaBrickArt private constructor(
                     18,23,24,28,31,39 -> listOf(slateShard)
                     19,36 -> shared(STAGE02_BRICK)
                     20,21,27,35 -> meadow
-                    22,32 -> listOf(sunstone)
+                    22,32 -> listOf(enamel)
                     25,30 -> listOf(pewter)
                     26,33 -> listOf(brass)
                     37,38,40 -> island
@@ -176,18 +180,19 @@ internal class ArenaBrickArt private constructor(
                 }
             }
             if (!matches.any { it >= 0 }) return null
-            val bitmaps = mutableListOf<Bitmap>()
+            val bitmaps = mutableListOf<List<Bitmap>>()
             for (material in materials) {
-                val bitmap = readBrick(assets, material.path)
-                if (bitmap == null) {
-                    bitmaps.forEach { it.recycle() }
+                val family = readFamily(assets, material.path)
+                if (family.isEmpty()) {
+                    bitmaps.forEach { familyToFree -> familyToFree.forEach { it.recycle() } }
                     return null
                 }
-                bitmaps.add(bitmap)
+                bitmaps.add(family)
             }
-            val grass = if (materials === meadow) readBrick(assets, MEADOW_GRASS) else null
+            val fieldIndex = materials.indexOf(weathered)
+            val grass = if (fieldIndex >= 0) readBrick(assets, MEADOW_GRASS) else null
             val contacts = if (grass == null) BooleanArray(0) else BooleanArray(matches.size) { i ->
-                if (matches[i] != 1) false // the blue objects are indoors
+                if (matches[i] != fieldIndex) false // the blue objects are indoors
                 else {
                     val x = (i % level.gridW) * Level.CELL + 8
                     val y = (i / level.gridW) * Level.CELL + 14
@@ -207,9 +212,25 @@ internal class ArenaBrickArt private constructor(
                 grass, contacts)
         }
 
-        private fun readBrick(assets: AssetManager, image: String): Bitmap? {
+        // A source-only build still has the original complete sprite. Never
+        // allow a partial family to make a damaged resource affect placement.
+        private fun readFamily(assets: AssetManager, image: String): List<Bitmap> {
+            val frames = ArrayList<Bitmap>(4)
+            for (i in 0 until 4) {
+                val path = image.removeSuffix(".png") + "-$i.png"
+                val variant = readBrick(assets, path, image)
+                if (variant == null) {
+                    frames.forEach { it.recycle() }
+                    return listOfNotNull(readBrick(assets, image))
+                }
+                frames.add(variant)
+            }
+            return frames
+        }
+
+        private fun readBrick(assets: AssetManager, image: String, original: String = image): Bitmap? {
             return try {
-                val edge = if (image.endsWith("/fieldstone-weathered.png")) 256 else PIXELS
+                val edge = if (original.endsWith("/fieldstone-weathered.png")) 256 else PIXELS
                 val bounds = BitmapFactory.Options().apply { inScaled = false; inJustDecodeBounds = true }
                 assets.open(image).use { BitmapFactory.decodeStream(it, null, bounds) }
                 if (bounds.outMimeType != "image/png" || bounds.outWidth != edge || bounds.outHeight != edge) return null
