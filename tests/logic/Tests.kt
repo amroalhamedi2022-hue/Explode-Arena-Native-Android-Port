@@ -1,6 +1,7 @@
 package it.pryder.explodearena
 fun obj(k:Int,x:Int,y:Int,key:Int=0,exit:Boolean=false,id:Int=0)=Obj(k,x*16+8,y*16+8,key,exit,id)
 fun main(args: Array<String>){
+    testPerformanceContracts()
     val interpolated = Walker(3, 3, 40f)
     interpolated.beginStep()
     interpolated.x += 2f

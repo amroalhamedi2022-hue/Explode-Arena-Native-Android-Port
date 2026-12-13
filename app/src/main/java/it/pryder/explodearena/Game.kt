@@ -241,17 +241,23 @@ open class Walker(var cx: Int, var cy: Int, var speed: Float) {
     var ty = cy
     var animT = 0f
     private var visualSeconds = 0.0
+    private var strideSeconds = 0.0
+    // Only the boosted player gait tracks distance. Enemy waits stay on their
+    // own recovered frame tables, regardless of display refresh.
+    val poseTime get() = if (this is Fighter && visualMoving) strideSeconds.toFloat() else visualT
     val visualT get() = visualSeconds.toFloat()
     private var visualDir = -1
     var visualMoving = false
         private set
     fun updateVisual(dt: Float, walking: Boolean = moving) {
         if (dir != visualDir || walking != visualMoving) {
+            if (!walking || !visualMoving) strideSeconds = 0.0
             visualDir = dir; visualMoving = walking; visualSeconds = 0.0
         }
+        strideSeconds += dt.toDouble() * speed / Original.BASE_SPEED
         visualSeconds += dt.toDouble()
     }
-    fun resetVisual() { visualDir = -1; visualSeconds = 0.0; visualMoving = false }
+    fun resetVisual() { visualDir = -1; visualSeconds = 0.0; strideSeconds = 0.0; visualMoving = false }
 
     /** Cella "occupata" ai fini di esplosioni, bonus e bombe: quella più vicina. */
     val cellX get() = ((x - 8f) / Level.CELL + 0.5f).toInt()
@@ -319,6 +325,14 @@ class Fighter(
     var activeBombs = 0
     var out = false             // eliminato definitivamente
     // input (umano o IA)
+    // Preserve a down/up pair that falls entirely between simulation ticks.
+    var pressedDirection = -1
+    var alternateDirection = -1
+    fun steer(direction: Int, alternate: Int = -1) {
+        wantDir = direction
+        alternateDirection = alternate
+        if (direction >= 0 && !moving && alive) pressedDirection = direction
+    }
     var wantDir = -1
     var wantBomb = false
     var wantDetonate = false
@@ -329,12 +343,18 @@ class Fighter(
     var ghostExit = false
     val ghost get() = temporary == "ghost" || ghostExit
     val piercing get() = temporary == "pierce"
-    fun clearTemporary() { temporary = null; temporaryLeft = 0f; speed = Original.BASE_SPEED }
+    private var cruisingSpeed = Original.BASE_SPEED
+    fun collectSpeed() {
+        cruisingSpeed = Original.SPEED_BONUS
+        if (temporary != "slow" && temporary != "fast") speed = cruisingSpeed
+    }
+    fun resetSpeed() { cruisingSpeed = Original.BASE_SPEED; clearTemporary() }
+    fun clearTemporary() { temporary = null; temporaryLeft = 0f; speed = cruisingSpeed }
     fun applyTemporary(type: String) {
         clearTemporary()
         temporary = type
         temporaryLeft = (if (type == "reverse") 120f else 180f) / Original.TICKS_PER_SECOND
-        speed = when (type) { "slow" -> 384f/256f*Original.TICKS_PER_SECOND; "fast" -> 768f/256f*Original.TICKS_PER_SECOND; else -> Original.BASE_SPEED }
+        speed = when (type) { "slow" -> 384f/256f*Original.TICKS_PER_SECOND; "fast" -> 768f/256f*Original.TICKS_PER_SECOND; else -> cruisingSpeed }
     }
     var thinkT = 0f
     var aiStall = 0
@@ -477,7 +497,8 @@ class Game(
 
     /** Discard queued touch input when Android cancels the gesture or its surface. */
     internal fun cancelHumanInput() {
-        human.wantDir = -1
+        human.steer(-1)
+        human.pressedDirection = -1
         human.wantBomb = false
         human.wantDetonate = false
     }
@@ -501,9 +522,7 @@ class Game(
         return spectator ?: human
     }
 
-    // A manually detonated bomb must not suddenly look like a timed bomb
-    // when it rolls in the faithful Stage 1 presentation.
-    private val keepRemoteMarker = assets.usesFaithfulStageOne(level, mode)
+    private val keepRemoteMarker = assets.usesFaithfulArcadeArt(level, mode)
     private val bombAnim = assets.stageNormalBomb(level, mode)
     private val shockwaveAnim = assets.anim("shockwave")
     // Dedicated paint: the visual-only ring must not alter the sprite paint.
@@ -526,14 +545,9 @@ class Game(
     private val sparkle = assets.anim("sparkle")
     private val remoteBombAnim by lazy { assets.stagePlacedBomb(level, mode, "bomb_cross") }
     private val kickedBombAnim by lazy { assets.stagePlacedBomb(level, mode, "bomb_kick") }
-    private val bonusAnims = mapOf(
-        "bomb" to "bonus_bomb", "fire" to "bonus_fire_normal", "speed" to "bonus_speed",
-        "life" to "bonus_life", "superfire" to "bonus_fire",
-        "remote" to "bomb_cross", "kick" to "bomb_kick",
-        "reverse" to "bonus_random", "slow" to "bonus_random",
-        "autobomb" to "bonus_random", "fast" to "bonus_random",
-        "pierce" to "bonus_random", "ghost" to "bonus_random",
-    ).mapValues { (_, asset) -> assets.stageBonus(level, mode, asset) }
+    // Same source of truth for the drop table, the visible icon and the award.
+    private val bonusAnims = (0..15).mapNotNull(Original::bonusType).distinct()
+        .associateWith { assets.pickup(level, mode, it) }
 
     init {
         val starts = level.objects.filter { it.kind == 63 }
@@ -691,8 +705,12 @@ class Game(
         }
     }
 
+    internal var simulationStep = 0L
+        private set
+
     fun update(dt: Float) {
         if (finished || paused) return
+        simulationStep++
         fighters.forEach { it.beginStep() }
         aliens.forEach { it.beginStep() }
         if (dustPuffs.isNotEmpty()) {
@@ -771,7 +789,7 @@ class Game(
                 // Record 10: +20 portata, 500 punti; la geometria resta quella del porting.
                 "superfire" -> { f.range += 20; f.score += 500 }
                 // velocità assegnata, non incrementata (dossier §4)
-                "speed" -> { f.speed = Original.SPEED_BONUS; f.score += Original.SCORE_SPEED }
+                "speed" -> { f.collectSpeed(); f.score += Original.SCORE_SPEED }
                 "remote" -> { f.remote = true; f.score += 100 }
                 "kick" -> { f.kick = true; f.score += 50 }
                 "reverse", "slow", "autobomb", "fast", "pierce", "ghost" -> {
@@ -882,7 +900,11 @@ class Game(
         if (f.cpu) think(f, dt)
         if (f.wantDetonate) { f.wantDetonate = false; detonate(f) }
         if (f.wantBomb || f.temporary == "autobomb") { f.wantBomb = false; placeBomb(f) }
-        val desired = if (!f.cpu && f.temporary == "reverse" && f.wantDir>=0) (f.wantDir+2)%4 else f.wantDir
+        val primary = if (f.cpu || f.wantDir >= 0) f.wantDir else f.pressedDirection
+        f.pressedDirection = -1
+        val reversed = !f.cpu && f.temporary == "reverse"
+        val desired = if (reversed && primary >= 0) (primary+2)%4 else primary
+        val alternate = if (reversed && f.alternateDirection >= 0) (f.alternateDirection+2)%4 else f.alternateDirection
 
         var left = dt
         var guard = 0
@@ -899,7 +921,14 @@ class Game(
                 f.dir = d
                 tryOpenDoor(f, f.cx + DX[d], f.cy + DY[d])
                 if (walkableFor(f,f.cx + DX[d], f.cy + DY[d])) f.startMove(d) else {
-                    kickBomb(f,d); f.animT=0f; f.updateVisual(left, walking = false); break
+                    // A deliberate diagonal can follow the free lane along a wall.
+                    // Never substitute a direction for a door or kick command.
+                    if (!f.cpu && alternate >= 0 && level.cell(f.cx+DX[d],f.cy+DY[d]) == Level.WALL &&
+                        walkableFor(f,f.cx+DX[alternate],f.cy+DY[alternate])) {
+                        f.startMove(alternate)
+                    } else {
+                        kickBomb(f,d); f.animT=0f; f.updateVisual(left, walking = false); break
+                    }
                 }
                 if (f.cpu) f.wantDir = -1 // l'IA decide passo per passo
             }
@@ -1091,7 +1120,9 @@ class Game(
         f.range = Original.INITIAL_RANGE
         f.remote = false
         f.kick = false
-        f.clearTemporary()
+        f.resetSpeed()
+        f.pressedDirection = -1
+        f.alternateDirection = -1
         f.ghostExit = false
         if (f.cpu || mode == Mode.BATTLE) f.wantDir = -1
         f.dyingT = 0f
@@ -1440,13 +1471,21 @@ class Game(
         f.invulnerable <= 0f || (time * 10).toInt() % 2 != 0
 
     // ---------------- disegno ----------------
-    fun draw(c: Canvas, p: Paint, lightingEnabled: Boolean = false, fraction: Float = 1f) {
+    fun draw(c: Canvas, p: Paint, lightingEnabled: Boolean = false, fraction: Float = 1f,
+             viewX: Float = 0f, viewY: Float = 0f,
+             viewWidth: Float = level.gridW*16f, viewHeight: Float = level.gridH*16f) {
+        val x0 = (viewX.toInt()/16-1).coerceAtLeast(0)
+        val y0 = (viewY.toInt()/16-1).coerceAtLeast(0)
+        val x1 = ((viewX+viewWidth).toInt()/16+2).coerceAtMost(level.gridW)
+        val y1 = ((viewY+viewHeight).toInt()/16+2).coerceAtMost(level.gridH)
+        fun visible(w: Walker) = w.x >= viewX-32 && w.x <= viewX+viewWidth+32 &&
+            w.y >= viewY-32 && w.y <= viewY+viewHeight+32
         background.draw(c, p)
         val light = if (lightingEnabled) lighting else null
         light?.ground(c, this)
-        light?.structureContact(c, this)
+        light?.structureContact(c, this, x0, y0, x1, y1)
         val steel = light?.takeIf { it.respondsToSteel }
-        for (cy in 0 until level.gridH) for (cx in 0 until level.gridW) {
+        for (cy in y0 until y1) for (cx in x0 until x1) {
             if (!brickVisibleAt(cx, cy)) continue
             if (steel == null) level.drawBrick(c, assets.tiles, cx, cy, p)
             else steel.drawBrick(c, cx, cy, p) { level.drawBrick(c, assets.tiles, cx, cy, it) }
@@ -1454,14 +1493,14 @@ class Game(
         light?.illuminate(c)
         light?.liveContacts(c) {
             for (b in bombs) light.propContact(c,b.x,b.y+5f,6.2f,2.5f)
-            for (a in aliens) if (a.alive) {
+            for (a in aliens) if (a.alive && visible(a)) {
                 val clip = OriginalCharacterMotion.enemyMovement(a.creatureType, a.dir, a.visualMoving)
                 light.actorContact(c,assets.stageEnemyMovement(level,mode,a,clip.asset),clip.at(a.visualT),
                     a.renderX(fraction),a.renderY(fraction)-OriginalCharacterMotion.enemyYOffset(a.creatureType),a.renderY(fraction)+1.5f,5f)
             }
-            for (f in fighters) if (f.alive && !f.out && fighterVisible(f)) {
+            for (f in fighters) if (f.alive && !f.out && visible(f) && fighterVisible(f)) {
                 val clip = OriginalCharacterMotion.movement(f.character, f.dir, f.visualMoving)
-                light.actorContact(c,assets.fighterMovement(level,mode,f,clip.asset),clip.at(f.visualT),
+                light.actorContact(c,assets.fighterMovement(level,mode,f,clip.asset),clip.at(f.poseTime),
                     f.renderX(fraction),(f.renderY(fraction) - 6f),f.renderY(fraction)+4f,5.2f)
             }
             for (b in bonuses) if (b.hidden <= 0f) light.propContact(c,b.cx*16+8f,b.cy*16+12f,4.9f,2.1f)
@@ -1479,7 +1518,7 @@ class Game(
                 }
             }
         }
-        for (bn in bonuses) if (bn.hidden <= 0f) {
+        for (bn in bonuses) if (bn.hidden <= 0f && bn.cx in x0 until x1 && bn.cy in y0 until y1) {
             val a = bonusAnims[bn.type] ?: continue
             // le lettere usano un frame fisso dell'animazione L-I-F-E
             val frame = if (bn.letter >= 0) bn.letter else (bn.t * 6f).toInt()
@@ -1516,7 +1555,9 @@ class Game(
         }
         for (fl in flames) {
             val a = flameAnims[fl.kind] ?: continue
-            a.draw(c, (fl.t / FLAME_TIME * a.frames).toInt().coerceAtMost(a.frames - 1),
+            // Only the visual frame advances between fixed damage ticks.
+            val age = if (paused || finished) fl.t else fl.t + fraction * FixedArenaClock.STEP_SECONDS
+            a.draw(c, (age / FLAME_TIME * a.frames).toInt().coerceAtMost(a.frames - 1),
                 fl.cx * Level.CELL + 8f, fl.cy * Level.CELL + 8f, p)
         }
         if (flames.isNotEmpty()) light?.embers(c, flames)
@@ -1527,15 +1568,15 @@ class Game(
         }
         // personaggi ordinati per profondità
         drawOrder.clear()
-        drawOrder.addAll(aliens)
-        for (fighter in fighters) if (!fighter.out) drawOrder.add(fighter)
+        for (alien in aliens) if (visible(alien)) drawOrder.add(alien)
+        for (fighter in fighters) if (!fighter.out && visible(fighter)) drawOrder.add(fighter)
         // Stable sorting preserves alien-first draw order for equal y.
         drawOrder.sortWith(compareDrawY)
         for (w in drawOrder) {
             if (w is Alien) {
                 val clip = OriginalCharacterMotion.enemyMovement(w.creatureType, w.dir, w.visualMoving)
                 val art = assets.stageEnemyMovement(level, mode, w, clip.asset)
-                val frame = clip.at(w.visualT)
+                val frame = clip.at(w.poseTime)
                 val spriteY = w.renderY(fraction) - OriginalCharacterMotion.enemyYOffset(w.creatureType)
                 if (light == null) art.draw(c, frame, w.renderX(fraction), spriteY, p)
                 else light.drawActor(c, art, frame, w.renderX(fraction), spriteY, w.renderX(fraction), w.renderY(fraction), p)
@@ -1553,7 +1594,7 @@ class Game(
                 if (fighterVisible(w)) {
                     val clip = OriginalCharacterMotion.movement(w.character, w.dir, w.visualMoving)
                     val art = assets.fighterMovement(level, mode, w, clip.asset)
-                    val frame = clip.at(w.visualT)
+                    val frame = clip.at(w.poseTime)
                     if (light == null) art.draw(c, frame, w.renderX(fraction), (w.renderY(fraction) - 6f), p)
                     else light.drawActor(c, art, frame, w.renderX(fraction), (w.renderY(fraction) - 6f), w.renderX(fraction), w.renderY(fraction), p)
                 }

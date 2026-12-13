@@ -106,9 +106,9 @@ internal class ArcadeReferenceUi(private val small: OriginalBitmapText, private 
             paint.color=Color.rgb(241,239,209)
             c.drawRect(x,-12f,x+1.5f,-4f,paint)
         }
-        icon(c,assets.stageBonus(g.level,g.mode,"bomb_cross"),33f,-14f,12f)
+        icon(c,assets.pickup(g.level,g.mode,"bomb"),33f,-14f,12f)
         small.draw(c,h.maxBombs.toString(),46f,-12f,.76f)
-        icon(c,assets.stageBonus(g.level,g.mode,"bonus_fire_normal"),82f,-14f,12f)
+        icon(c,assets.pickup(g.level,g.mode,"fire"),82f,-14f,12f)
         small.draw(c,h.range.toString(),95f,-12f,.76f)
         c.restore()
     }

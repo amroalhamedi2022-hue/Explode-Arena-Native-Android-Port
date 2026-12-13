@@ -26,12 +26,16 @@ class Anim(val bitmap: Bitmap, val w: Int, val h: Int, val frames: Int, val ax: 
     // Sample each living atlas once, at the exact original pixel centers,
     // independent of HD density. Transparent padding never becomes a foot.
     private val footprints by lazy {
-        Array(frames) { frame ->
-            val frameLeft = frame * w * density
-            val sample = density / 2
-            SpriteFootprint.fromAlpha(w, h) { x, y ->
-                bitmap.getPixel(frameLeft+x*density+sample, y*density+sample) ushr 24 >= 128
+        val row = IntArray(bitmap.width)
+        val coverage = BooleanArray(w*h*frames)
+        for (y in 0 until h) {
+            bitmap.getPixels(row,0,bitmap.width,0,y*density+density/2,bitmap.width,1)
+            for (x in 0 until w*frames) {
+                coverage[y*w*frames+x] = row[x*density+density/2] ushr 24 >= 128
             }
+        }
+        Array(frames) { frame ->
+            SpriteFootprint.fromAlpha(w,h) { x,y -> coverage[y*w*frames+frame*w+x] }
         }
     }
 
@@ -167,7 +171,10 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
     private fun flameFamily(folder: String): Map<String, Anim>? {
         val pack = LinkedHashMap<String, Anim>()
         for (name in faithfulFlameNames) {
-            val strip = authoredStageStrip(name, "$folder/$name", density = 8)
+            val strip = if (folder == "plumes") {
+                hdStrip("anim/hd/arcade01/plumes/$name.png", SpriteStrip(16,16,28),8)
+                    ?.let { Anim(it,16,16,28,8,8) }
+            } else authoredStageStrip(name, "$folder/$name", density = 8)
             if (strip == null) {
                 pack.values.forEach { it.bitmap.recycle() }
                 return null
@@ -381,9 +388,44 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
             faithfulStageOnePickups["key"] ?: anim("key")
         else stageAnim(level, "key")
 
+    // Separate effect identities even where the legacy sheets use the same
+    // random glyph. Keep the deployed sprite and the inventory badge distinct.
+    private val arenaSymbols by lazy {
+        val sheet = hdStrip("anim/hd/arena-symbols.png",SpriteStrip(16,32,16),8)
+            ?: return@lazy emptyMap<String,Anim>()
+        val symbols = mutableMapOf<String,Anim>()
+        fun take(key:String, column:Int, row:Int, frames:Int) {
+            val crop = Bitmap.createBitmap(sheet, column*128,row*128,frames*128,128)
+            symbols[key] = Anim(crop,16,16,frames,8,8)
+        }
+        for (record in 0..12) {
+            val key = requireNotNull(Original.bonusType(record))
+            take(key,record,0,if (record == 12) 4 else 1)
+        }
+        take("placed",0,1,8)
+        take("linked",8,1,8)
+        sheet.recycle()
+        symbols
+    }
+
+    internal fun pickup(level: Level, mode: Mode, type: String): Anim {
+        if (usesFaithfulArcadeArt(level,mode)) arenaSymbols[type]?.let { return it }
+        val legacy = when (type) {
+            "fire" -> "bonus_fire_normal"
+            "bomb" -> "bonus_bomb"
+            "remote" -> "bomb_cross"
+            "kick" -> "bomb_kick"
+            "speed" -> "bonus_speed"
+            "superfire" -> "bonus_fire"
+            "life" -> "bonus_life"
+            else -> "bonus_random"
+        }
+        return stageBonus(level,mode,legacy)
+    }
+
     internal fun stageNormalBomb(level: Level, mode: Mode): Anim =
         if (usesFaithfulArcadeArt(level, mode))
-            faithfulStageOnePickups["bomb"] ?: anim("bomb")
+            arenaSymbols["placed"] ?: faithfulStageOnePickups["bomb"] ?: anim("bomb")
         else anim("bomb")
 
     // Remote and kick share filenames with live bombs in stock. Give their
@@ -412,7 +454,8 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
 
     internal fun stagePlacedBomb(level: Level, mode: Mode, name: String): Anim {
         if (usesFaithfulArcadeArt(level, mode) && (name == "bomb_cross" || name == "bomb_kick"))
-            return faithfulSpecialBombs[name] ?: anim(name)
+            return arenaSymbols[if (name == "bomb_cross") "linked" else "placed"]
+                ?: faithfulSpecialBombs[name] ?: anim(name)
         if (!isFirstArcade(level, mode) || (name != "bomb_cross" && name != "bomb_kick")) return anim(name)
         return cache.getOrPut("arcade01:deployed:$name") {
             authoredStageStrip(name, "deployed/$name") ?: anim(name)

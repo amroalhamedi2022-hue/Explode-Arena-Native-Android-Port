@@ -64,6 +64,7 @@ internal class ArenaLighting(
         LightingColorFilter(Color.WHITE, Color.rgb(step * 4, step * 3, step * 2))
     }
     private var ambientValid = false
+    private var lastStep = -1L
     private val bounds = RectF(0f,0f,field.width*ArenaLightField.SAMPLE.toFloat(),
         field.height*ArenaLightField.SAMPLE.toFloat())
     private val lights = ArrayList<ArenaLightField.Light>(ArenaLightField.MAX_LIGHTS)
@@ -85,6 +86,13 @@ internal class ArenaLighting(
         x !in 0 until level.gridW || y !in 0 until level.gridH || occluders[y*level.gridW+x]
 
     fun ground(c: Canvas, g: Game) {
+        // Reuse occlusion and light fields across interpolated display frames.
+        if (lastStep == g.simulationStep) {
+            c.drawBitmap(ambient,null,bounds,filtered)
+            if ((foundry || steelWorks) && lights.isNotEmpty()) drawReflections(c)
+            return
+        }
+        lastStep = g.simulationStep
         for (i in nextOccluders.indices) nextOccluders[i] = level.grid[i]!=Level.FREE
         for (door in g.doors) if (!door.open && door.cx in 0 until level.gridW && door.cy in 0 until level.gridH)
             nextOccluders[door.cy*level.gridW+door.cx]=true
@@ -99,7 +107,8 @@ internal class ArenaLighting(
             ambientValid=true
         }
         c.drawBitmap(ambient,null,bounds,filtered)
-        val tick=(g.time*16f).toInt()
+        // End-of-round simulation freezes the match clock while flame ages still advance.
+        val tick=if (g.flames.isEmpty()) (g.time*16f).toInt() else (g.flames[0].t*32f).toInt()
         if (drawTick != tick || changed || g.flames.size != previousFlames || g.bombs.size != previousBombs) {
             previousFlames = g.flames.size
             previousBombs = g.bombs.size
@@ -107,7 +116,11 @@ internal class ArenaLighting(
             for (flame in g.flames) {
                 if (flame.kind!="flame_center") continue
                 val p=(1f-flame.t/Game.FLAME_TIME).coerceIn(0f,1f)
-                if(p>.1f) lights.add(ArenaLightField.Light(flame.cx*16+8f,flame.cy*16+8f,49,(73*p).toInt()))
+                if (p > .07f) {
+                    val flash = ((p-.82f)/.18f).coerceIn(0f,1f)
+                    val reach = 37 + (12*p+11*flash).toInt()
+                    lights.add(ArenaLightField.Light(flame.cx*16+8f,flame.cy*16+8f,reach,(76*p).toInt()))
+                }
                 if(lights.size==ArenaLightField.MAX_LIGHTS) break
             }
             // Reserve reach in all directions before filling the connectors.
@@ -140,7 +153,7 @@ internal class ArenaLighting(
             }
             drawTick=tick
         }
-        if (foundry && lights.isNotEmpty()) drawReflections(c)
+        if ((foundry || steelWorks) && lights.isNotEmpty()) drawReflections(c)
     }
 
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -173,11 +186,11 @@ internal class ArenaLighting(
         }
     }
 
-    fun structureContact(c: Canvas, g: Game) {
+    fun structureContact(c: Canvas, g: Game, x0: Int, y0: Int, x1: Int, y1: Int) {
         // Draw onto sand before live props and light, never over nearby walls.
         c.save()
         c.clipPath(groundReceiver)
-        for (cy in 0 until level.gridH) for (cx in 0 until level.gridW) {
+        for (cy in y0 until y1) for (cx in x0 until x1) {
             if (!g.brickVisibleAt(cx, cy)) continue
             if (steelWorks && level.isSteelBrick(cx, cy)) contact(c, cx*16f+9.5f, cy*16f+13.1f, 6.9f, 3.05f, actorsReact, solid = true)
             else if (level.meadowGrassContact(cx, cy)) contact(c, cx*16f+8f, cy*16f+13.6f, 5.7f, 2.25f, actorsReact, solid = true)
@@ -294,6 +307,7 @@ internal class ArenaLighting(
      */
     fun drawActor(c: Canvas, a: Anim, frame: Int, sx: Float, sy: Float,
                   wx: Float, wy: Float, p: Paint) {
+        if (lights.isEmpty()) { a.draw(c,frame,sx,sy,p); return }
         if (!actorsReact) { a.draw(c, frame, sx, sy, material(p, wx, wy)); return }
         val bands = field.actorBands(wx, wy)
         val first = bands and 15
@@ -309,8 +323,8 @@ internal class ArenaLighting(
         }
         if (first == middle && middle == last) { draw(middle); return }
         val vertical = (bands and 0x1000) != 0
-        val x = (sx-a.ax).toInt().toFloat()
-        val y = (sy-a.ay).toInt().toFloat()
+        val x = a.origin(sx,a.ax)
+        val y = a.origin(sy,a.ay)
         val end = if (vertical) a.h else a.w
         for (band in 0..2) {
             val from = (end * band / 3).toFloat()

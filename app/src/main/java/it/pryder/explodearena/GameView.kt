@@ -11,7 +11,10 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.view.Choreographer
 import android.view.MotionEvent
+import android.os.Build
+import java.util.concurrent.locks.LockSupport
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import kotlin.math.min
@@ -147,14 +150,43 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     }
 
     @Volatile private var running = false
-    private var thread: Thread? = null
+    @Volatile private var thread: Thread? = null
+    @Volatile private var pulse = 0L
+    private val displayClock = Choreographer.getInstance()
+    // One pending display time, never a backlog of stale frames.
+    private val onRefresh = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (!running) return
+            pulse = frameTimeNanos
+            LockSupport.unpark(thread)
+            displayClock.postFrameCallback(this)
+        }
+    }
+    private val input = java.util.ArrayDeque<MotionEvent>()
+    private var hardwareSurface = false
+    private var clockRestart = true
+    private val timings = FrameWindow()
+    private fun acquireFrame(): Canvas? {
+        if (hardwareSurface && Build.VERSION.SDK_INT >= 26) {
+            try {
+                return holder.lockHardwareCanvas()
+            } catch (ex: RuntimeException) {
+                hardwareSurface = false
+                android.util.Log.w("ArenaFrame", "Hardware canvas unavailable", ex)
+            }
+        }
+        return holder.lockCanvas()
+    }
     private var activityResumed = false
     private val arenaClock = FixedArenaClock()
 
     init { holder.addCallback(this) }
 
     // ---------------- ciclo ----------------
-    override fun surfaceCreated(h: SurfaceHolder) = startPresentation()
+    override fun surfaceCreated(h: SurfaceHolder) {
+        hardwareSurface = Build.VERSION.SDK_INT >= 26
+        startPresentation()
+    }
     override fun surfaceDestroyed(h: SurfaceHolder) = stopPresentation()
 
     override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hgt: Int) {
@@ -178,8 +210,11 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
 
     private fun startLoop() {
         if (thread != null) return
+        pulse = 0L
+        clockRestart = true
         running = true
         thread = Thread(this, "game-loop").also { it.start() }
+        displayClock.postFrameCallback(onRefresh)
     }
 
     private fun startPresentation() {
@@ -191,7 +226,11 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
 
     private fun stopPresentation() {
         assets.setEffectsForeground(false)
-        running = false; thread?.join(); thread = null
+        running = false
+        displayClock.removeFrameCallback(onRefresh)
+        LockSupport.unpark(thread)
+        thread?.join()
+        thread = null
         synchronized(lock) {
             arenaClock.reset()
             cancelGameplayTouch()
@@ -203,15 +242,28 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     fun resume() { activityResumed = true; startPresentation() }
 
     override fun run() {
-        var last = System.nanoTime()
+        var last = 0L
+        var skipLoad = false
         while (running) {
-            val now = System.nanoTime()
-            val elapsedNanos = now - last
-            val dt = (elapsedNanos / 1_000_000_000f).coerceIn(0f, 0.05f)
+            val now = pulse
+            if (now == 0L || now == last) {
+                LockSupport.park()
+                continue
+            }
+            val interval = if (last == 0L) 0L else now - last
             last = now
-            val canvas = holder.lockCanvas() ?: continue
+            val started = System.nanoTime()
+            if (clockRestart) timings.reset()
+            // Dispatch on the game thread. Never hold a Surface buffer during level loading.
+            synchronized(lock) { consumeTouches() }
+            if (!running) break
+            val canvas = acquireFrame() ?: continue
             try {
                 synchronized(lock) {
+                    val elapsedNanos = if (clockRestart || skipLoad) 0L else interval
+                    skipLoad = clockRestart && interval > 0L
+                    clockRestart = false
+                    val dt = (elapsedNanos / 1_000_000_000f).coerceIn(0f, 0.05f)
                     if (game?.paused != true) { t += dt; screenT += dt }
                     val match = game.takeIf { screen == Screen.PLAY }
                     val steps = arenaClock.consume(elapsedNanos, match != null && !match.finished && !match.paused)
@@ -257,6 +309,11 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                     if (sliding) { canvas.restore(); buttons.clear() }
                 }
             } finally { holder.unlockCanvasAndPost(canvas) }
+            if (screen == Screen.PLAY && game?.acceptsCommands == true && !skipLoad) {
+                timings.posted(System.nanoTime(),started)?.let { report ->
+                    android.util.Log.i("ArenaFrame","hw=$hardwareSurface $report")
+                }
+            } else timings.reset()
         }
     }
 
@@ -382,7 +439,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                     2 -> go(Screen.SETTINGS)
                     3 -> go(Screen.CREDITS)
                     4 -> go(Screen.HELP)
-                    5 -> (context as? android.app.Activity)?.finish()
+                    5 -> post { (context as? android.app.Activity)?.finish() }
                 }
             }
         }
@@ -708,6 +765,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         val g = Game(assets, mode, levelList()[levelIndex], CHARS[charIndex], color, options(), aiSessionRandom = aiSessionRandom)
         game = g
         arenaClock.reset()
+        // Neither level decoding nor shader warm-up is playable time.
+        clockRestart = true
         resultAnnounced = false
         campaignJustCompleted = false
         preferences.edit().putInt("hero", charIndex).putInt("hero_color", color).apply()
@@ -731,7 +790,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         c.clipRect(0, 0, width, gameH)
         c.scale(scale, scale)
         c.translate(-camX, -camY)
-        g.draw(c, pixel, arenaLighting, fraction)
+        g.draw(c, pixel, arenaLighting, fraction, camX, camY, viewW.toFloat(), viewH.toFloat())
         c.restore()
 
         val modernLayout = if (assets.previewRedesign && g.mode == Mode.ADVENTURE && g.level.index == 0 &&
@@ -839,8 +898,8 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         }
         icon(assets.stageStatusPortrait(g), 5f)
         icon(assets.stageKey(g.level,g.mode), 48f)
-        icon(assets.stageNormalBomb(g.level,g.mode), 91f)
-        icon(assets.stageBonus(g.level,g.mode,"bonus_fire_normal"), 108f)
+        icon(assets.pickup(g.level,g.mode,"bomb"), 91f)
+        icon(assets.pickup(g.level,g.mode,"fire"), 108f)
         val k = minOf(unit * .58f, h * .024f / faithfulHudSmall.height)
         val first = row + size * .32f
         val second = row + size + 1f
@@ -1050,8 +1109,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         if (r <= 0f) return
 
         if (faithfulStageHudLayout != null && assets.usesFaithfulArcadeArt(g.level,g.mode)) {
-            val art=if(g.human.remote) assets.stagePlacedBomb(g.level,g.mode,"bomb_cross")
-                else assets.stageNormalBomb(g.level,g.mode)
+            val art=assets.stageNormalBomb(g.level,g.mode)
             referenceUi.stick(c,base,joystick,enabled,assets.stageStatusStickCap)
             referenceUi.bomb(c,touchControls.bomb,art,(t*3).toInt(),enabled,1f-(t-lastActionTap)/.14f)
             drawDetonate(c,g)
@@ -1092,8 +1150,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         // Action controls remain independent of the stick pointer.
         val (bombX, bombY, bombR) = touchControls.bomb
         val s = (bombR * 1.6f).toInt()
-        val placing = if (g.human.remote && assets.usesFaithfulArcadeArt(g.level, g.mode))
-            assets.stagePlacedBomb(g.level, g.mode, "bomb_cross") else assets.stageNormalBomb(g.level, g.mode)
+        val placing = assets.stageNormalBomb(g.level, g.mode)
         placing.drawIn(c, (t * 3).toInt(),
             Rect((bombX - s / 2).toInt(), (bombY - s / 2).toInt(),
                 (bombX + s / 2).toInt(), (bombY + s / 2).toInt()), pixel)
@@ -1204,7 +1261,33 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         }
     }
 
+    // Only a short queue lock on the UI thread. Preserve action edges and pointer
+    // identities, but coalesce consecutive drags to the latest stick position.
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (!running || !hasWindowFocus()) return true
+        synchronized(input) {
+            if (e.actionMasked == MotionEvent.ACTION_MOVE &&
+                input.peekLast()?.actionMasked == MotionEvent.ACTION_MOVE) input.removeLast().recycle()
+            if (input.size >= 64) {
+                while (input.isNotEmpty()) input.removeFirst().recycle()
+                val cancel = MotionEvent.obtainNoHistory(e)
+                cancel.action = MotionEvent.ACTION_CANCEL
+                input.addLast(cancel)
+            }
+            input.addLast(MotionEvent.obtainNoHistory(e))
+        }
+        return true
+    }
+
+    private fun consumeTouches() {
+        repeat(64) {
+            val event = synchronized(input) { input.pollFirst() } ?: return
+            timings.input(android.os.SystemClock.uptimeMillis()-event.eventTime)
+            try { dispatchGameTouch(event) } finally { event.recycle() }
+        }
+    }
+
+    private fun dispatchGameTouch(e: MotionEvent): Boolean {
         synchronized(lock) {
             if (!running || !inputWindowFocused) {
                 cancelGameplayTouch()
@@ -1251,6 +1334,9 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     }
 
     private fun cancelGameplayTouch() {
+        synchronized(input) {
+            while (input.isNotEmpty()) input.removeFirst().recycle()
+        }
         lastActionTap = Float.NEGATIVE_INFINITY
         hasTouchGesture = false
         resetJoystick()
@@ -1259,17 +1345,25 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
 
     private fun resetJoystick() {
         joystick.reset()
-        game?.human?.wantDir = -1
+        game?.human?.steer(-1)
     }
 
     private fun applyJoystick() {
-        game?.human?.wantDir = when (joystick.direction) {
+        val d = when (joystick.direction) {
             StickDirection.UP -> UP
             StickDirection.RIGHT -> RIGHT
             StickDirection.DOWN -> DOWN
             StickDirection.LEFT -> LEFT
             null -> -1
         }
+        val x = joystick.knobX
+        val y = joystick.knobY
+        val secondary = when {
+            d < 0 || min(kotlin.math.abs(x), kotlin.math.abs(y)) < .16f -> -1
+            d == LEFT || d == RIGHT -> if (y < 0f) UP else DOWN
+            else -> if (x < 0f) LEFT else RIGHT
+        }
+        game?.human?.steer(d, secondary)
     }
 
     /** Tasto indietro: partita/selezione -> menu principale -> titolo -> esci. */

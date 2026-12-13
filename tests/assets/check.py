@@ -1453,6 +1453,13 @@ def check_battle_props():
 
 
 def check_battle_and_plumes():
+    atlas = ASSETS / "anim/hd/arena-symbols.png"
+    require(png_size(atlas) == (2048,256), "reward atlas size")
+    rows = png_rgba_rows(atlas)
+    badges = [b"".join(r[x:x+512] for r in rows[:128]) for x in range(0,8192,512)]
+    require(len(set(badges)) == 16 and all(any(b[3::4]) for b in badges), "16 unique reward emblems")
+    for row in rows[128+40:]:
+        require(row[3:4096:4] == row[4099::4], "remote bomb body silhouette")
     registry = (ROOT / "app/src/main/java/it/pryder/explodearena/ArenaBrickArt.kt").read_text()
     hashes = []
     for index in range(18, 41):
@@ -1481,9 +1488,9 @@ def check_battle_and_plumes():
     parts = {}
     for part in ("center","h","v","left","right","up","down"):
         path = folder / f"flame_{part}.png"
-        require(png_size(path) == (1792,128), f"{part} plume strip")
+        require(png_size(path) == (3584,128), f"{part} plume strip")
         parts[part] = png_rgba_rows(path)
-    for f in range(14):
+    for f in range(28):
         left = f*512
         right = left+512
         def sides(part):
@@ -1495,7 +1502,7 @@ def check_battle_and_plumes():
             for name, side in ((axis,1), ("center",0), ("center",1), (first,1), (last,0)):
                 require(sides(name)[offset+side] == seam, f"{name} open seam in frame {f}")
             require(max(seam[3::4]) > 0, f"Empty {axis} frame {f}")
-    print("PASS 98 plume frames with continuous RGBA joins for all four directions")
+    print("PASS 196 plume frames with continuous RGBA joins for all four directions")
 
 
 if __name__ == "__main__":

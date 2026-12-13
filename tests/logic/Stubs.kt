@@ -23,6 +23,8 @@ class Assets(val fixture:Level, private val enemyAssets: Set<String>? = null) {
  fun stageDoor(l:Level,m:Mode,horizontal:Boolean)=Anim(3,if(horizontal) "door_h" else "door_v")
  fun stageRespawn(l:Level,m:Mode)=anim("respawn")
  fun stageNormalBomb(l:Level,m:Mode)=anim("bomb")
+ fun usesFaithfulArcadeArt(l:Level,m:Mode)=true
+ fun pickup(l:Level,m:Mode,type:String)=anim("pickup/$type")
  fun usesFaithfulStageOne(l:Level,m:Mode)=false
  fun stageKey(l:Level,m:Mode)=anim("key")
  fun stageBonus(l:Level,m:Mode,n:String)=anim(n)
@@ -49,7 +51,7 @@ class TestBackdrop(private val bitmap: Bitmap) {
 }
 
 class ArenaLighting { fun ground(c:Canvas,g:Game) {}
- fun structureContact(c:Canvas,g:Game) {}
+ fun structureContact(c:Canvas,g:Game,x0:Int,y0:Int,x1:Int,y1:Int) {}
  fun liveContacts(c:Canvas, draw:()->Unit) { draw() }
  fun actorContact(c:Canvas,a:Anim,f:Int,x:Float,y:Float,fy:Float,rx:Float) {}
  val respondsToSteel = false
