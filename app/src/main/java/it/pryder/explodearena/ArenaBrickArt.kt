@@ -98,6 +98,14 @@ internal class ArenaBrickArt private constructor(
             Art("levels/hd/lvl003/fieldstone-weathered.png", fieldstone.tiles))
         private const val MEADOW_GRASS = "levels/hd/lvl003/ground-foreground.png"
 
+        private val pewter = Art("levels/battle/pewter.png", intArrayOf(1292, 1293, 1302, 1303))
+        private val brass = Art("levels/battle/brass.png", intArrayOf(1176, 1177, 1186, 1187))
+        private val island = listOf(
+            Art("levels/battle/cedar.png", intArrayOf(1432, 1433, 1446, 1447)),
+            Art("levels/battle/split.png", intArrayOf(1434, 1435, 1448, 1449)),
+            Art("levels/battle/garnet.png", intArrayOf(1460, 1461, 1472, 1473)),
+            Art("levels/battle/ochre.png", intArrayOf(1482, 1483, 1492, 1493)),
+        )
         private val battleHashes = arrayOf(
         "6a26c38a3f1af1e4bd39238855fc09abaabc60a621cc949e0ba67f35f3714fc9", // lvl018
         "5fbd5c88218599cef106f16a4b1382b7c35af5fcec19190a6e0ae186ce72ca0f", // lvl019
@@ -149,6 +157,9 @@ internal class ArenaBrickArt private constructor(
                     19,36 -> shared(STAGE02_BRICK)
                     20,21,27,35 -> meadow
                     22,32 -> listOf(sunstone)
+                    25,30 -> listOf(pewter)
+                    26,33 -> listOf(brass)
+                    37,38,40 -> island
                     29 -> listOf(steelDiamond)
                     34 -> listOf(tealCluster)
                     else -> return null

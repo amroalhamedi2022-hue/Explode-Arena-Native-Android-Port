@@ -1411,6 +1411,47 @@ def check_stage04_enemies():
     print("PASS Stage 4 worm/beetle: 48 new 8× registered poses and compatible shared alien")
 
 
+def check_battle_props():
+    folder = ASSETS / "levels/battle"
+    registry = (ROOT / "app/src/main/java/it/pryder/explodearena/ArenaBrickArt.kt").read_text()
+    expected = {
+        "pewter": (1292, 1293, 1302, 1303),
+        "brass": (1176, 1177, 1186, 1187),
+        "cedar": (1432, 1433, 1446, 1447),
+        "split": (1434, 1435, 1448, 1449),
+        "garnet": (1460, 1461, 1472, 1473),
+        "ochre": (1482, 1483, 1492, 1493),
+    }
+    for name, tiles in expected.items():
+        path = folder / (name + ".png")
+        require(f'Art("levels/battle/{name}.png", intArrayOf{tiles})' in registry, name)
+        require(png_size(path) == (128,128), name)
+        rows = png_rgba_rows(path)
+        require(rows[64][64*4+3] == 255 and rows[0][3] == 0, name)
+    for index in (25, 26, 30, 33, 37, 38, 40):
+        m = json.loads((ASSETS / f"levels/lvl{index:03}.json").read_bytes())
+        layer = m["layers"][m["brickLayers"][0]]
+        matched = unmatched = 0
+        for i, cell in enumerate(m["grid"]):
+            if cell != 2:
+                continue
+            y, x = divmod(i, m["gridW"])
+            x, y = x*2-layer["x"]//8, y*2-layer["y"]//8
+            def tile(x, y):
+                if 0 <= x < layer["w"] and 0 <= y < layer["h"]:
+                    return layer["tiles"][y*layer["w"]+x]
+                return -1
+            ids = tuple(tile(x+j%2,y+j//2) for j in range(4))
+            if ids in expected.values():
+                matched += 1
+            else:
+                unmatched += 1
+        totals = {25:56, 26:33, 30:170, 33:44, 37:17, 38:4, 40:13}
+        require(matched == totals[index] and unmatched == (2 if index == 33 else 0),
+                f"Review battle relief coverage in {index}")
+    print("PASS six Battle reliefs selected by four tile IDs")
+
+
 def check_battle_and_plumes():
     registry = (ROOT / "app/src/main/java/it/pryder/explodearena/ArenaBrickArt.kt").read_text()
     hashes = []
@@ -1459,6 +1500,7 @@ def check_battle_and_plumes():
 
 if __name__ == "__main__":
     check_battle_and_plumes()
+    check_battle_props()
     check_stage02_alien()
     check_stage04_enemies()
     check_stage05_shared_art()

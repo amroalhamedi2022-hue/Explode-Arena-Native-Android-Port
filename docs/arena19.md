@@ -7,8 +7,9 @@ AI, scores, round rules, audio or save format.
 * Rebuild the registered 6x static scenery with bash tools/render_battle.sh
   (Pillow and JDK 17+). Uses the level's non-brick layers and the four
   materials in tools/art/surfaces.png. A changed JSON hash requires reviewing
-  registration before updating ArenaBrickArt. The seven maps 25, 26, 30, 33,
-  37, 38 and 40 retain their special stock breakable tiles.
+  registration before updating ArenaBrickArt. Six additional reliefs for maps 25, 26, 30, 33,
+  37, 38 and 40 are selected by all four tile IDs. Unmatched composites
+  keep their stock drawing path.
 * Compile tools/RunnerArt.java and tools/FirePlumes.java with javac.
   RunnerArt takes the path to anim/hd/arcade15/enemy_8-variant3.png.
   FirePlumes takes the directory anim/hd/arcade01/plumes. Preserve the older
