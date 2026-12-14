@@ -36,10 +36,25 @@ internal fun testPerformanceContracts() {
             else -> h.temporary == listOf("reverse","slow","autobomb","fast","pierce","","ghost")[id-5]
         }) { "Reward record $id" }
     }
+    for (id in listOf(5,6,7,8,9,11)) {
+        val g = arena()
+        val type = Original.bonusType(id)!!
+        g.take(type)
+        val h = g.human
+        check(g.rewardIcon(type).name == "pickup/$type")
+        check(h.remainingEffect == 1f)
+        val ticks = if (id == 5) 120 else 180
+        h.invulnerable = 100f
+        repeat(ticks/2) { g.update(dt) }
+        check(h.remainingEffect == .5f)
+        repeat(ticks/2) { g.update(dt) }
+        check(h.remainingEffect == 0f && h.temporary == null)
+    }
+    println("PASS six temporary reward rings follow real effect onset, halfway and expiration")
     val boosted = arena()
     boosted.take("speed")
     boosted.take("slow")
-    check(boosted.human.speed == 48f)
+    check(boosted.human.speed == 48f && boosted.human.hasSpeedPickup)
     boosted.human.clearTemporary()
     check(boosted.human.speed == 80f)
     println("PASS 16 reward records, rendered selections, effects and speed recovery")
@@ -82,5 +97,27 @@ internal fun testPerformanceContracts() {
             check(kotlin.math.abs(a.x-40f-4*speeds[index]) < .01f) { "$hz Hz, actor $index at ${a.x}" }
         }
     }
+    val random = java.util.Random(3021)
+    val w = 25
+    val h = 21
+    val n = w*h
+    val search = OriginalAi.Search(n)
+    var sum = 0
+    repeat(240) { case ->
+        val flags = IntArray(n) { if (random.nextInt(5)==0) 1 shl random.nextInt(6) else 0 }
+        val blocked = BooleanArray(n) { random.nextInt(8)==0 }
+        val goals = IntArray(intArrayOf(1,2,8,64)[case%4]) { random.nextInt(n) }
+        val source = random.nextInt(n)
+        if (goals.size > 1) {
+            search.distances(w,goals)
+            for (i in 0 until n) {
+                val expected = goals.minOf { kotlin.math.abs(it%w-i%w) + kotlin.math.abs(it/w-i/w) }
+                check(search.heuristic[i] == 5*expected)
+            }
+        }
+        sum += OriginalAi.firstStep(w,h,flags,blocked,source,goals,0x21,2,case%5,case%7==0,search)
+    }
+    check(sum == 370) // 1cbe2e4, recorded before changing the search workspace
+    println("PASS exact multi-target distances and 240 searches with reused storage")
     println("PASS four-second travel, base and boosted player + eight enemy speeds at 30/60/90/120 Hz")
 }

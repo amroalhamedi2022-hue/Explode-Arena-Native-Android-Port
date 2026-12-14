@@ -344,6 +344,9 @@ class Fighter(
     val ghost get() = temporary == "ghost" || ghostExit
     val piercing get() = temporary == "pierce"
     private var cruisingSpeed = Original.BASE_SPEED
+    val hasSpeedPickup get() = cruisingSpeed > Original.BASE_SPEED
+    private fun duration(type: String) = (if (type == "reverse") 120f else 180f) / Original.TICKS_PER_SECOND
+    val remainingEffect get() = temporary?.let { (temporaryLeft/duration(it)).coerceIn(0f,1f) } ?: 0f
     fun collectSpeed() {
         cruisingSpeed = Original.SPEED_BONUS
         if (temporary != "slow" && temporary != "fast") speed = cruisingSpeed
@@ -353,7 +356,7 @@ class Fighter(
     fun applyTemporary(type: String) {
         clearTemporary()
         temporary = type
-        temporaryLeft = (if (type == "reverse") 120f else 180f) / Original.TICKS_PER_SECOND
+        temporaryLeft = duration(type)
         speed = when (type) { "slow" -> 384f/256f*Original.TICKS_PER_SECOND; "fast" -> 768f/256f*Original.TICKS_PER_SECOND; else -> cruisingSpeed }
     }
     var thinkT = 0f
@@ -445,6 +448,41 @@ class Game(
     private val lootRandom by lazy { bonusRandom ?: Random(rnd.nextLong()) }
     private val aiRandom by lazy { aiSessionRandom ?: OriginalRandom(rnd.nextInt()) }
     val level = assets.level(levelIndex)
+    private val search = OriginalAi.Search(level.grid.size)
+    private val routeFlags = IntArray(level.grid.size)
+    private val routeBlocked = BooleanArray(level.grid.size)
+    private val routeDanger = BooleanArray(level.grid.size)
+    private val pursuitGoal = IntArray(1)
+
+    // Build directly from the compact board, then overlay only occupied cells.
+    // Rebuild for each decision so openings and newly placed bombs apply immediately.
+    private fun navigation(pursuit: Boolean, ghost: Boolean = false, danger: BooleanArray? = null) {
+        val w = level.gridW
+        for (i in level.grid.indices) {
+            val cell = level.grid[i]
+            val tile = when(cell) {
+                Level.WALL -> OriginalAi.SOLID
+                Level.BRICK -> OriginalAi.BRICK
+                else -> 0
+            }
+            routeFlags[i] = if (danger != null && danger[i]) tile or OriginalAi.PREDICTED else tile
+            routeBlocked[i] = !pursuit && cell != Level.FREE && !(ghost && cell == Level.BRICK)
+        }
+        for (door in doors) if (!door.open && door.cx in 0 until w && door.cy in 0 until level.gridH) {
+            val i = door.cy*w+door.cx
+            routeBlocked[i] = true
+            if (!pursuit) routeFlags[i] = routeFlags[i] or OriginalAi.SOLID
+        }
+        for (bomb in bombs) {
+            val i = bomb.cy*w+bomb.cx
+            routeFlags[i] = routeFlags[i] or OriginalAi.BOMB
+            if (!pursuit) routeBlocked[i] = true
+        }
+        if (!pursuit) for (flame in flames) if (flame.damaging) {
+            val i = flame.cy*w+flame.cx
+            routeFlags[i] = routeFlags[i] or OriginalAi.FLAME
+        }
+    }
     private val background = assets.backdrop(level)
     private val drawOrder = ArrayList<Walker>()
     private val compareDrawY = compareBy<Walker> { it.y }
@@ -546,6 +584,7 @@ class Game(
     private val remoteBombAnim by lazy { assets.stagePlacedBomb(level, mode, "bomb_cross") }
     private val kickedBombAnim by lazy { assets.stagePlacedBomb(level, mode, "bomb_kick") }
     // Same source of truth for the drop table, the visible icon and the award.
+    internal fun rewardIcon(type: String) = bonusAnims.getValue(type)
     private val bonusAnims = (0..15).mapNotNull(Original::bonusType).distinct()
         .associateWith { assets.pickup(level, mode, it) }
 
@@ -998,17 +1037,10 @@ class Game(
             var d = -1
             if (a.chasing && target != null) {
                 val w = level.gridW; val h = level.gridH
-                val flags = IntArray(w*h) { i ->
-                    val x = i%w; val y = i/w
-                    (when (level.cell(x,y)) {
-                        Level.WALL -> OriginalAi.SOLID
-                        Level.BRICK -> OriginalAi.BRICK
-                        else -> 0
-                    }) or (if (bombAt(x,y) != null) OriginalAi.BOMB else 0)
-                }
-                val blocked = BooleanArray(w*h) { i -> doorAt(i%w,i/w)?.open == false }
-                d = OriginalAi.firstStep(w,h,flags,blocked,a.cy*w+a.cx,
-                    intArrayOf(target.cellY*w+target.cellX), 7, actorMask=OriginalAi.NORMAL_ACTOR_MASK)
+                navigation(pursuit=true)
+                pursuitGoal[0] = target.cellY*w+target.cellX
+                d = OriginalAi.firstStep(w,h,routeFlags,routeBlocked,a.cy*w+a.cx,
+                    pursuitGoal, 7, actorMask=OriginalAi.NORMAL_ACTOR_MASK, search=search)
             }
             if (d < 0 || !canMove(d)) d = OriginalCharacterMotion.enemyPatrolDirection(a.dir, aiRandom.nextByte(), ::canMove)
             if (d < 0) { a.animT += dt; a.updateVisual(left, walking = false); break }
@@ -1218,7 +1250,8 @@ class Game(
     // ---------------- intelligenza artificiale ----------------
     /** Celle che saranno colpite dalle bombe attuali (o già in fiamme). */
     private fun dangerMap(): BooleanArray {
-        val danger = BooleanArray(level.gridW * level.gridH)
+        val danger = routeDanger
+        danger.fill(false)
         for (flame in flames) if (flame.damaging) danger[flame.cy * level.gridW + flame.cx] = true
         for (bomb in bombs) visitBlastCells(bomb) { danger[it] = true }
         return danger
@@ -1228,24 +1261,21 @@ class Game(
     private fun pathDirection(f: Fighter, danger: BooleanArray, avoidDanger: Boolean, allowBrickPlan: Boolean = false, goal: (Int, Int) -> Boolean): Int {
         val w = level.gridW; val h = level.gridH
         val source = f.cy*w+f.cx
-        val flags = IntArray(w*h) { i ->
-            val x = i%w; val y = i/w
-            (if (level.cell(x,y)==Level.WALL || doorAt(x,y)?.open==false) OriginalAi.SOLID else 0) or
-            (if (level.cell(x,y)==Level.BRICK) OriginalAi.BRICK else 0) or
-            (if (bombAt(x,y)!=null) OriginalAi.BOMB else 0) or
-            (if (danger[i]) OriginalAi.PREDICTED else 0) or
-            (if (flameAt(x,y)) OriginalAi.FLAME else 0)
-        }
-        val blocked = BooleanArray(w*h) { i -> !walkableFor(f,i%w,i/w) }
-        val goals = (0 until w*h).filter { it != source && !blocked[it] && goal(it%w,it/w) }.toIntArray()
+        navigation(false,f.ghost,danger)
+        val flags = routeFlags
+        val blocked = routeBlocked
+        val candidates = search.first
+        var count = 0
+        for (i in blocked.indices) if (i != source && !blocked[i] && goal(i%w,i/w)) candidates[count++] = i
+        val goals = candidates.copyOf(count)
         val mask = if (avoidDanger) OriginalAi.exclusion(f.aiStall) else 0x21
-        var d = OriginalAi.firstStep(w,h,flags,blocked,source,goals,mask,actorMask=if(f.ghost) 0 else OriginalAi.NORMAL_ACTOR_MASK,directionPenalty=f.id)
+        var d = OriginalAi.firstStep(w,h,flags,blocked,source,goals,mask,actorMask=if(f.ghost) 0 else OriginalAi.NORMAL_ACTOR_MASK,directionPenalty=f.id,search=search)
         if (d < 0 && allowBrickPlan) {
             // Normal actor mask = 2: original primary brick cost is 8.
             // A brick may be planned through, never walked through.
             val planningBlocked = BooleanArray(w*h) { i -> blocked[i] &&
                 !(level.cell(i%w,i/w)==Level.BRICK && doorAt(i%w,i/w)?.open!=false && bombAt(i%w,i/w)==null) }
-            d = OriginalAi.firstStep(w,h,flags,planningBlocked,source,goals,mask,actorMask=if(f.ghost) 0 else OriginalAi.NORMAL_ACTOR_MASK,directionPenalty=f.id)
+            d = OriginalAi.firstStep(w,h,flags,planningBlocked,source,goals,mask,actorMask=if(f.ghost) 0 else OriginalAi.NORMAL_ACTOR_MASK,directionPenalty=f.id,search=search)
             if (d >= 0 && level.cell(f.cx+DX[d],f.cy+DY[d])==Level.BRICK) {
                 if (f.activeBombs >= f.maxBombs || bombAt(f.cx,f.cy)!=null || level.cell(f.cx,f.cy)!=Level.FREE) return -1
                 val test = Bomb(f.cx,f.cy,f,f.range)
@@ -1368,25 +1398,25 @@ class Game(
 
     private fun think(f: Fighter, dt: Float) {
         if (f.moving) return
-        val wasDue = f.thinkT <= dt || dangerMap()[f.cy*level.gridW+f.cx]
-        thinkDecision(f, dt)
+        val danger = dangerMap()
+        val wasDue = f.thinkT <= dt || danger[f.cy*level.gridW+f.cx]
+        thinkDecision(f, dt, danger)
         if (!wasDue) return
         if (f.wantBomb) f.aiStall = 0
         else if (f.wantDir < 0) f.aiStall = OriginalAi.failed(f.aiStall)
 
     }
 
-    private fun thinkDecision(f: Fighter, dt: Float) {
+    private fun thinkDecision(f: Fighter, dt: Float, danger: BooleanArray) {
         if (f.moving) return
         // Remote bombs have no countdown. Trigger once the owner is outside the affected cells.
         if (f.remote) {
             val owned=bombs.filter { it.owner===f }
             val current=f.cellY*level.gridW+f.cellX
-            if (owned.isNotEmpty() && owned.none { current in blastCells(it) } && !dangerMap()[current]) f.wantDetonate=true
+            if (owned.isNotEmpty() && !danger[current]) f.wantDetonate=true
         }
         f.thinkT -= dt
         val w = level.gridW
-        val danger = dangerMap()
         val here = f.cy * w + f.cx
         val diff = options.difficulty
         val bombChance = when (diff) { 0 -> 0.45f; 2 -> 0.95f; else -> 0.8f }

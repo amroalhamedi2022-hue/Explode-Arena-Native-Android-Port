@@ -40,22 +40,53 @@ internal object OriginalAi {
     fun failed(stall: Int): Int = if (stall >= 154) 0 else stall + 1
     fun resetOnDecision(byte: Int, difficulty: Int) = byte >= intArrayOf(64,128,224)[difficulty.coerceIn(0,2)]
     private val order = intArrayOf(LEFT, RIGHT, UP, DOWN)
+    // One workspace per match. Searches are synchronous and never share state between games.
+    class Search(val size: Int) {
+        val g = IntArray(size)
+        val priority = IntArray(size)
+        val first = IntArray(size)
+        val open = IntArray(size)
+        val inOpen = BooleanArray(size)
+        val heuristic = IntArray(size)
+
+        // Exact Manhattan distance to the nearest target, ignoring blockers like the old
+        // minimum over goals. Two raster passes avoid scanning every goal per cell.
+        fun distances(w: Int, goals: IntArray) {
+            val a = heuristic
+            a.fill(size * 5)
+            for (goal in goals) a[goal] = 0
+            for (i in a.indices) {
+                if (i >= w) a[i] = minOf(a[i],a[i-w]+5)
+                if (i%w != 0) a[i] = minOf(a[i],a[i-1]+5)
+            }
+            for (i in a.lastIndex downTo 0) {
+                if (i+w < size) a[i] = minOf(a[i],a[i+w]+5)
+                if (i%w != w-1) a[i] = minOf(a[i],a[i+1]+5)
+            }
+        }
+    }
     fun firstStep(w: Int, h: Int, flags: IntArray, blocked: BooleanArray, source: Int,
                   goals: IntArray, exclusion: Int, actorMask: Int = 0, directionPenalty: Int = -1,
-                  alternative: Boolean = false): Int {
+                  alternative: Boolean = false, search: Search = Search(w*h)): Int {
         if (goals.isEmpty() || source in goals) return -1
-        val goalSet = BooleanArray(w*h); goals.forEach { goalSet[it] = true }
-        val g = IntArray(w*h) { Int.MAX_VALUE }
-        val priority = IntArray(w*h) { Int.MAX_VALUE }
-        val first = IntArray(w*h) { -1 }
-        val open = ArrayList<Int>(); val inOpen = BooleanArray(w*h)
-        val heuristic = IntArray(w*h) { i -> 5 * goals.minOf { abs(it%w-i%w)+abs(it/w-i/w) } }
+        val g = search.g
+        val priority = search.priority
+        val first = search.first
+        val open = search.open
+        val inOpen = search.inOpen
+        g.fill(Int.MAX_VALUE)
+        inOpen.fill(false)
+        var count = 0
+        val single = goals.size == 1
+        val goal = goals[0]
+        if (!single) search.distances(w,goals)
+        fun estimate(i: Int) = if (single) 5*(abs(goal%w-i%w)+abs(goal/w-i/w)) else search.heuristic[i]
         val penaltyDir = penaltyDirection(directionPenalty)
-        g[source] = 0; priority[source] = heuristic[source]; open.add(source); inOpen[source] = true
-        while (open.isNotEmpty()) {
+        g[source] = 0; priority[source] = estimate(source); open[count++] = source; inOpen[source] = true
+        while (count > 0) {
             var best = 0
-            for (i in 1 until open.size) if (priority[open[i]] < priority[open[best]]) best = i
-            val cur = open[best]; open[best] = open.last(); open.removeAt(open.lastIndex); inOpen[cur] = false
+            for (i in 1 until count) if (priority[open[i]] < priority[open[best]]) best = i
+            val cur = open[best]; open[best] = open[--count]; inOpen[cur] = false
             for (d in order) {
                 val x = cur%w + DX[d]; val y = cur/w + DY[d]
                 if (x !in 0 until w || y !in 0 until h) continue
@@ -64,9 +95,9 @@ internal object OriginalAi {
                 val nextCost = g[cur] + if (alternative) alternativeCost(flags[n]) else cost(flags[n],actorMask)
                 if (nextCost >= g[n]) continue
                 g[n] = nextCost; first[n] = if (cur == source) d else first[cur]
-                if (goalSet[n]) return first[n]
-                priority[n] = nextCost + heuristic[n] + if(d == penaltyDir) 60 else 0
-                if (!inOpen[n]) { open.add(n); inOpen[n] = true }
+                if (if (single) n == goal else search.heuristic[n] == 0) return first[n]
+                priority[n] = nextCost + estimate(n) + if(d == penaltyDir) 60 else 0
+                if (!inOpen[n]) { open[count++] = n; inOpen[n] = true }
             }
         }
         return -1

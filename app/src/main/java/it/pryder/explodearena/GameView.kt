@@ -143,6 +143,10 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private var touchControls = TouchControls.forSurface(0f, 0f, 0f)
     private val joystick = JoystickInput()
     private val statusIconBounds = Rect()
+    private val effectRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
     private val stickRing = RectF()
     private val stickStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -819,9 +823,43 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                 modernArt.controls(c, touchControls, joystick, g.human.alive, gameplayBomb, t)
                 drawDetonate(c, g, modernArt)
             }
+            if (g.human.alive && modernArt == null) drawActiveRewards(c,g)
         }
         if (g.finished) drawResult(c, g)
         drawButtons(c)
+    }
+
+    // The strip between the thumb controls is outside the world and the detonate target.
+    // Leave the slots stable as temporary effects change.
+    private fun drawActiveRewards(c: Canvas, g: Game) {
+        val f = g.human
+        if (!f.remote && !f.kick && !f.hasSpeedPickup && f.temporary == null) return
+        val stick = touchControls.stick
+        val bomb = touchControls.bomb
+        val left = stick.x + stick.radius * TouchControls.STICK_HIT_MARGIN
+        val right = bomb.x - bomb.radius * TouchControls.BOMB_HIT_MARGIN
+        val mid = (left+right)*.5f
+        val pitch = min((right-left)*.49f, bomb.radius*.68f)
+        if (pitch < 4f) return
+        val side = (pitch*.84f).toInt()
+        fun badge(name: String, col: Int, row: Int, time: Float = -1f) {
+            val x = mid+(col-.5f)*pitch
+            val y = bomb.y+(row-.5f)*pitch
+            val l = (x-side*.5f).roundToInt()
+            val top = (y-side*.5f).roundToInt()
+            statusIconBounds.set(l,top,l+side,top+side)
+            g.rewardIcon(name).drawIn(c,0,statusIconBounds,pixel)
+            if (time >= 0f) {
+                effectRing.strokeWidth = maxOf(1.5f,pitch*.065f)
+                effectRing.color = if (time < .25f) 0xffff815a.toInt() else 0xffffd483.toInt()
+                val r = pitch*.45f
+                c.drawArc(x-r,y-r,x+r,y+r,-90f,360f*time,false,effectRing)
+            }
+        }
+        if (f.remote) badge("remote",0,0)
+        if (f.kick) badge("kick",1,0)
+        if (f.hasSpeedPickup) badge("speed",0,1)
+        f.temporary?.let { badge(it,1,1,f.remainingEffect) }
     }
 
     private fun drawHud(c: Canvas, g: Game) {
