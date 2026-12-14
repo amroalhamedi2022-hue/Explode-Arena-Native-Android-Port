@@ -244,6 +244,7 @@ open class Walker(var cx: Int, var cy: Int, var speed: Float) {
     private var strideSeconds = 0.0
     // Only the boosted player gait tracks distance. Enemy waits stay on their
     // own recovered frame tables, regardless of display refresh.
+    internal val footDustSampler = FootstepDust()
     val poseTime get() = if (this is Fighter && visualMoving) strideSeconds.toFloat() else visualT
     val visualT get() = visualSeconds.toFloat()
     private var visualDir = -1
@@ -489,14 +490,15 @@ class Game(
     private val lighting by lazy { assets.arenaLighting(level, mode, background.authored) }
     private data class DustPuff(val contact: FootstepDust.Contact, var age: Float = 0f)
     private val footDustArt by lazy { assets.stageFootDust(level, mode) }
-    private val footDustSampler = FootstepDust()
+    internal val residue = BlastResidue()
     private val dustPuffs = ArrayList<DustPuff>(8)
     private val footDustPaint by lazy { Paint().apply { isFilterBitmap = true } }
     internal val visibleFootDustCount: Int get() = dustPuffs.size
-    private fun recordFootDust(f: Fighter, fromX: Float, fromY: Float) {
-        if (f.cpu || footDustArt == null) return
-        footDustSampler.advance(fromX, fromY + 4f, f.x, f.y + 4f, level::isDustyFootContact) {
-            if (dustPuffs.size == 8) dustPuffs.removeAt(0)
+    private fun recordFootDust(f: Walker, fromX: Float, fromY: Float) {
+        if (footDustArt == null) return
+        val foot = if (f is Fighter) 4f else 1.5f
+        f.footDustSampler.advance(fromX, fromY + foot, f.x, f.y + foot, level::isDustyFootContact) {
+            if (dustPuffs.size == 24) dustPuffs.removeAt(0)
             dustPuffs.add(DustPuff(it))
         }
     }
@@ -644,6 +646,11 @@ class Game(
                     o.enemyController.takeIf { it in 2..5 } ?: OriginalCharacterMotion.enemyController(o.enemyType), o.enemyResetPosition)
             }
         }
+        // Resolve each outfit before the first live frame instead of stalling on a turn.
+        for (player in fighters) assets.fighterMovement(level, mode, player,
+            OriginalCharacterMotion.movement(player.character,player.dir,false).asset)
+        for (alien in aliens) assets.stageEnemyMovement(level,mode,alien,
+            OriginalCharacterMotion.enemyMovement(alien.creatureType,alien.dir,false).asset)
         human = fighters[0]
         human.invulnerable = 1.5f
     }
@@ -750,6 +757,7 @@ class Game(
     fun update(dt: Float) {
         if (finished || paused) return
         simulationStep++
+        residue.advance(dt)
         fighters.forEach { it.beginStep() }
         aliens.forEach { it.beginStep() }
         if (dustPuffs.isNotEmpty()) {
@@ -898,7 +906,7 @@ class Game(
     private fun updateFighter(f: Fighter, dt: Float) {
         if (f.invulnerable > 0f) f.invulnerable -= dt
         if (!f.alive) {
-            if (!f.cpu) footDustSampler.reset()
+            f.footDustSampler.reset()
             if (ctf && f.reappearT >= 0f) {
                 f.reappearT += dt
                 if (f.reappearT >= Original.CTF_REAPPEAR_SECONDS) {
@@ -1032,7 +1040,12 @@ class Game(
         var left = dt
         var guard = 0
         while (left > 0f && guard++ < 3) {
-            if (a.moving) { left = a.advance(left); continue }
+            if (a.moving) {
+                val x = a.x; val y = a.y
+                left = a.advance(left)
+                recordFootDust(a,x,y)
+                continue
+            }
             fun canMove(d: Int) = walkable(a.cx + DX[d], a.cy + DY[d])
             var d = -1
             if (a.chasing && target != null) {
@@ -1091,6 +1104,7 @@ class Game(
         b.owner?.let { it.activeBombs-- }
         // ARM 0x1002fadc: sound table slot 4 = bomb_explode2.wav.
         playAt("bomb_explode2", b.cx * Level.CELL + 8f, b.cy * Level.CELL + 8f)
+        residue.ignite(b.cx,b.cy)
         flames += Flame(b.cx, b.cy, "flame_center", b.owner)
         // Effetto esclusivamente visivo, una volta per detonazione (anche a catena).
         // L'atlante proviene dall'animazione 34; cadenza/compositing sono provvisori.
@@ -1521,7 +1535,9 @@ class Game(
             else steel.drawBrick(c, cx, cy, p) { level.drawBrick(c, assets.tiles, cx, cy, it) }
         }
         light?.illuminate(c)
+        val offset = if (paused || finished) 0f else fraction * FixedArenaClock.STEP_SECONDS
         light?.liveContacts(c) {
+            light.aftermath(c,residue,offset)
             for (b in bombs) light.propContact(c,b.x,b.y+5f,6.2f,2.5f)
             for (a in aliens) if (a.alive && visible(a)) {
                 val clip = OriginalCharacterMotion.enemyMovement(a.creatureType, a.dir, a.visualMoving)
@@ -1586,11 +1602,11 @@ class Game(
         for (fl in flames) {
             val a = flameAnims[fl.kind] ?: continue
             // Only the visual frame advances between fixed damage ticks.
-            val age = if (paused || finished) fl.t else fl.t + fraction * FixedArenaClock.STEP_SECONDS
+            val age = fl.t + offset
             a.draw(c, (age / FLAME_TIME * a.frames).toInt().coerceAtMost(a.frames - 1),
                 fl.cx * Level.CELL + 8f, fl.cy * Level.CELL + 8f, p)
         }
-        if (flames.isNotEmpty()) light?.embers(c, flames)
+        if (flames.isNotEmpty()) light?.embers(c, flames,offset)
         for (e in effects) {
             val frame = e.frame
             if (e.anim === shockwaveAnim) e.anim.draw(c, frame, e.x, e.y, shockwavePaint)

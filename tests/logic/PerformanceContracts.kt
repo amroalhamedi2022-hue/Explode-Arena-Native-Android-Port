@@ -12,6 +12,44 @@ internal fun testPerformanceContracts() {
     check(report == "postsPerSec=100 intervalP95ms=10 loopP95ms=3 over33ms=0 touchQueueP95ms=7 events=1")
     fun arena() = Game(Assets(Level(listOf(obj(63,2,2),obj(69,7,7,1,true)),gridW=11,gridH=11)),Mode.ADVENTURE,0,"worker",0)
     val dt = FixedArenaClock.STEP_SECONDS
+    val residue = BlastResidue()
+    repeat(64) { residue.ignite(it,1) }
+    check(residue.marks.size == 16 && residue.marks.all { it.age == 0f })
+    residue.advance(1f)
+    residue.ignite(63,1)
+    check(residue.marks.count { it.age == 0f } == 1)
+    residue.advance(BlastResidue.LIFE)
+    check(residue.marks.none { it.age < BlastResidue.LIFE })
+    val detonation = arena()
+    detonation.human.invulnerable = 15f
+    detonation.placeBomb(detonation.human)
+    detonation.bombs.single().timer = 0f
+    detonation.update(dt)
+    val scorch = detonation.residue.marks.single { it.age == 0f }
+    check(scorch.x == 40f && scorch.y == 40f)
+    detonation.setPaused(true)
+    repeat(16) { detonation.update(dt) }
+    check(scorch.age == 0f)
+    detonation.setPaused(false)
+    repeat(32) { detonation.update(dt) }
+    check(detonation.flames.isEmpty() && scorch.age == 1f)
+    println("PASS bounded residue follows detonation and pause, persists after fire without damage")
+    val pixels = intArrayOf(0x80bc171f.toInt(),0xff118999.toInt(),0xffc89564.toInt(),0xff181818.toInt(),0)
+    val copy = pixels.clone()
+    PaintedCostume.cast(pixels,IntArray(16){0xff548cdb.toInt()})
+    check(pixels[0]!=copy[0] && pixels[1]!=copy[1])
+    for (i in pixels.indices) check(pixels[i] ushr 24 == copy[i] ushr 24)
+    for (i in 2..4) check(pixels[i] == copy[i])
+    for (actor in listOf("worker","girl","fatman","skater")) {
+        for (dir in 0..3) {
+            val expected = intArrayOf(3,0,1,2)[dir]
+            val idle = OriginalCharacterMotion.movement(actor,dir,false)
+            val move = OriginalCharacterMotion.movement(actor,dir,true)
+            check(idle.frames.all { it/8 == expected })
+            check(move.frames.all { it/8 == if (actor=="girl" || actor=="fatman") 0 else expected })
+        }
+    }
+    println("PASS rendered pose registration for four directions and four heroes, dye channels and alpha")
     fun Game.take(type: String, letter: Int = -1) {
         bonuses += Bonus(2,2,type,letter).also { it.hidden = 0f }
         val canvas = Canvas()

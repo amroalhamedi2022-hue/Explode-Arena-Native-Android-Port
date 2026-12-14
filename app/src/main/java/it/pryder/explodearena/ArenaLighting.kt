@@ -245,7 +245,7 @@ internal class ArenaLighting(
     }
 
     /** Small, local accents, after fire and before actors. No extra bitmap or offscreen layer. */
-    fun embers(c: Canvas, flames: List<Flame>) {
+    fun embers(c: Canvas, flames: List<Flame>, offset: Float) {
         var remaining = 6
         for (i in flames.indices) {
             val f = flames[i]
@@ -253,7 +253,7 @@ internal class ArenaLighting(
             val x = f.cx*16f + 8f
             val y = f.cy*16f + 8f
             if (c.quickReject(x-8f, y-8f, x+8f, y+8f, Canvas.EdgeType.AA)) continue
-            val age = (f.t / Game.FLAME_TIME).coerceIn(0f, 1f)
+            val age = ((f.t+offset) / Game.FLAME_TIME).coerceIn(0f, 1f)
             val seed = (f.cx*73) xor (f.cy*151)
             val restore = c.save()
             c.clipRect(x-8f, y-8f, x+8f, y+8f)
@@ -387,6 +387,73 @@ internal class ArenaLighting(
         }
     }
 
+    private val silhouette = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+        colorFilter = LightingColorFilter(0,Color.rgb(25,18,19))
+    }
+    private val projection = android.graphics.Matrix()
+    private val values = floatArrayOf(1f,0f,0f,0f,1f,0f,0f,0f,1f)
+    // Keep the support point fixed while compressing the actor's actual current
+    // alpha silhouette onto the floor away from the combined visible lights.
+    private fun project(c: Canvas, art: Anim, frame: Int, sx: Float, sy: Float, x: Float, y: Float) {
+        val dx = if (actorsReact) cast.x else 2.6f
+        val dy = if (actorsReact) cast.y else 1.5f
+        val strength = maxOf(kotlin.math.abs(dx),kotlin.math.abs(dy))
+        if (strength < .3f) return
+        values[0]=.85f
+        values[1]=-dx*.155f
+        values[4]=-dy*.155f
+        projection.setValues(values)
+        val count = c.save()
+        c.translate(x,y)
+        c.concat(projection)
+        c.translate(-x,-y)
+        silhouette.alpha = (strength*21f).toInt().coerceAtMost(88)
+        art.draw(c,frame,sx,sy,silhouette)
+        c.restoreToCount(count)
+    }
+    private val soot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader=RadialGradient(0f,0f,1f,intArrayOf(0xe51b100b.toInt(),0xb8321e13.toInt(),0x0034241d),
+            floatArrayOf(0f,.46f,1f),Shader.TileMode.CLAMP)
+    }
+    @Suppress("DEPRECATION")
+    fun aftermath(c: Canvas, history: BlastResidue, offset: Float) {
+        for (m in history.marks) {
+            val age=m.age+offset
+            if (age < .24f || age >= BlastResidue.LIFE ||
+                c.quickReject(m.x-12,m.y-16,m.x+12,m.y+12,Canvas.EdgeType.AA)) continue
+            val fade = (1-age/BlastResidue.LIFE) * minOf(1f,(age-.24f)*4f)
+            val count=c.save()
+            c.translate(m.x,m.y)
+            c.rotate(m.seed*1.41f)
+            c.scale(8.5f,6.1f)
+            soot.alpha=(164*fade).toInt()
+            c.drawCircle(0f,0f,1f,soot)
+            c.restoreToCount(count)
+            if (age >= 1.48f) continue
+            for (i in 0..2) {
+                val t=(age-.38f-.086f*i)/.92f
+                if (t<=0f || t>=1f) continue
+                val drift=((m.seed shr (i*2) and 3)-1.5f)
+                val save=c.save()
+                c.translate(m.x+drift*(1.2f+2*t),m.y-7*t+i-1f)
+                c.scale(2f+4*t,1.6f+4.7f*t)
+                haze.alpha=(188*t*(1-t)).toInt()
+                c.drawCircle(0f,0f,1f,haze)
+                c.restoreToCount(save)
+            }
+            for (i in 0..7) {
+                val phase = (m.seed+i*67) and 255
+                val t = (age-.27f)/( .56f+phase/512f)
+                if (t<=0f || t>=1f) continue
+                val dx = ((phase and 15)-7.5f)*.72f
+                val dy = ((phase shr 4)-7.5f)*.47f
+                ember.color=Color.rgb(255,110+(phase and 63),28)
+                ember.alpha=(208*(1-t)).toInt()
+                c.drawCircle(m.x+dx*(.8f+.36f*t),m.y+dy-1.45f*t,.13f+.23f*(1-t),ember)
+            }
+        }
+    }
+
     fun actorContact(c: Canvas, art: Anim, frame: Int, spriteX: Float, spriteY: Float,
                      fallbackY: Float, fallbackRx: Float) {
         val foot = art.groundFootprint(frame)
@@ -398,6 +465,7 @@ internal class ArenaLighting(
             val y = art.origin(spriteY, art.ay) + foot.y
             val ry = (foot.radius * .38f).coerceIn(1.45f, 2.25f)
             contact(c, x, y, foot.radius, ry, actorsReact)
+            project(c,art,frame,spriteX,spriteY,x,y)
         }
     }
 

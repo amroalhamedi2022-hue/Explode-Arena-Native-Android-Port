@@ -597,7 +597,24 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         return outfit[asset]
     }
 
+    private fun armoredCreature(id: String, name: String, density: Int): Anim? {
+        val m = meta.getJSONObject(id)
+        val strip = SpriteStrip(m.getInt("w"),m.getInt("h"),m.getInt("frames"))
+        val art = hdStrip("anim/hd/cast/$name.png",strip,density) ?: return null
+        art.prepareToDraw()
+        return Anim(art,strip.width,strip.height,strip.frames,m.getInt("ax"),m.getInt("ay"))
+    }
+    private val predator by lazy { armoredCreature("enemy_7","predator",5) }
+    private val brute by lazy { armoredCreature("enemy_8","brute",4) }
+
     internal fun stageEnemyMovement(level: Level, mode: Mode, alien: Alien, asset: String): Anim {
+        if (alien.creatureVariant == 3 && usesFaithfulArcadeArt(level,mode)) {
+            when (alien.creatureType) {
+                6,7,9 -> if (asset == "enemy_6" || asset == "enemy_7" || asset == "enemy_9")
+                    predator?.let { return it }
+                8 -> if (asset == "enemy_8") brute?.let { return it }
+            }
+        }
         val meadow = usesFaithfulMeadow(level, mode)
         val slate = usesFaithfulSlateHalls(level, mode)
         val grassKeep = usesFaithfulGrassKeep(level, mode)
@@ -638,7 +655,53 @@ class Assets(context: Context, internal val previewRedesign: Boolean = false) {
         return enemyAnim(asset)
     }
 
+    // Canonical rows are idle and walk. Derive directed strips from the same
+    // clip table the game uses so a different order in the original records
+    // never swaps left, right, front or back.
+    private val castPacks = android.util.LruCache<Int,Map<String,Anim>>(5)
+    private fun castMovement(f: Fighter, asset: String): Anim? {
+        val actor = when(f.character) {
+            "worker" -> 0
+            "girl" -> 1
+            "fatman" -> 2
+            "skater" -> 3
+            else -> return null
+        }
+        val key = actor*playerPalettes.size+f.color
+        castPacks.get(key)?.let { return it[asset] }
+        val sheet = hdStrip("anim/hd/cast/${f.character}.png",SpriteStrip(16,48,32),8)
+        if (sheet == null) {
+            castPacks.put(key,emptyMap())
+            return null
+        }
+        val pack = HashMap<String,Anim>()
+        try {
+            fun extract(id: String, offset: Int, row: Int, frames: Int) {
+                val w = frames*128
+                val pixels = IntArray(w*192)
+                sheet.getPixels(pixels,0,w,offset*128,row*192,w,192)
+                if (f.color != 0) PaintedCostume.cast(pixels,playerPalettes[f.color])
+                val image = Bitmap.createBitmap(pixels,w,192,Bitmap.Config.ARGB_8888)
+                image.prepareToDraw()
+                pack[id] = Anim(image,16,24,frames,8,12)
+            }
+            extract(f.character,0,0,32)
+            for (dir in 0..3) {
+                val id = OriginalCharacterMotion.movement(f.character,dir,true).asset
+                if (id in pack) continue
+                val frames = meta.getJSONObject(id).getInt("frames")
+                val offset = if (frames == 32) 0 else
+                    OriginalCharacterMotion.movement(f.character,dir,false).frames.first()/8*8
+                extract(id,offset,1,frames)
+            }
+        } finally { sheet.recycle() }
+        castPacks.put(key,pack)
+        return pack[asset]
+    }
+
     internal fun fighterMovement(level: Level, mode: Mode, fighter: Fighter, asset: String): Anim {
+        if (usesFaithfulArcadeArt(level,mode) && fighter.color in playerPalettes.indices)
+            castMovement(fighter,asset)?.let { return it }
         faithfulPlayerArt(level, mode, fighter, asset)?.let { return it }
         if (isFirstArcade(level, mode) && isDefaultWorker(fighter) && (asset == "worker" || asset == "original_1")) {
             stageOneWorkerMotion[asset]?.let { return it }

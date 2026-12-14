@@ -1452,6 +1452,29 @@ def check_battle_props():
     print("PASS six Battle reliefs selected by four tile IDs")
 
 
+def check_cast():
+    for name in ("worker", "girl", "skater", "fatman"):
+        path = ASSETS / "anim/hd/cast" / (name+".png")
+        require(png_size(path) == (4096,384), f"{name} pose atlas size")
+        rows = png_rgba_rows(path)
+        for y in (0,192):
+            for x in range(0,4096,128):
+                mask = [r[4*x+3:4*(x+128):4] for r in rows[y:y+192]]
+                require(not any(mask[0]+mask[-1]) and all(not (r[0] or r[-1]) for r in mask),
+                        f"{name} clipped pose at {x}, {y}")
+                require(any(max(r)>127 for r in mask[150:]), f"{name} missing ground contact")
+    print("PASS 256 rendered hero poses, clear gutters and grounded feet")
+    for name,w,h in (("predator",120,120),("brute",128,144)):
+        path = ASSETS / "anim/hd/cast" / (name+".png")
+        require(png_size(path) == (w*32,h), f"{name} enemy strip")
+        rows = png_rgba_rows(path)
+        for x in range(0,w*32,w):
+            mask = [r[x*4+3:(x+w)*4:4] for r in rows]
+            require(not any(mask[0]+mask[-1]) and all(not (r[0] or r[-1]) for r in mask),
+                    f"{name} clipped pose at {x}")
+            require(any(max(r)>127 for r in mask[-28:]), f"{name} contact missing")
+    print("PASS 64 armored creature frames preserve their logical strip sizes")
+
 def check_battle_and_plumes():
     atlas = ASSETS / "anim/hd/arena-symbols.png"
     require(png_size(atlas) == (2048,256), "reward atlas size")
@@ -1506,6 +1529,7 @@ def check_battle_and_plumes():
 
 
 if __name__ == "__main__":
+    check_cast()
     check_battle_and_plumes()
     check_battle_props()
     check_stage02_alien()

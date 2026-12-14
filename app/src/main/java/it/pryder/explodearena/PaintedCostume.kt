@@ -9,6 +9,33 @@ internal object PaintedCostume {
     private fun blue(c: Int) = c and 255
     private fun tone(c: Int) = (red(c)*54 + green(c)*183 + blue(c)*19 + 128) ushr 8
 
+    // Select the red and teal dyes in the 3D renders. Warm skin, amber metal,
+    // brown leather, eye whites and near-neutral shadows keep their own colors.
+    fun cast(pixels: IntArray, palette: IntArray) {
+        require(palette.size == 16)
+        for (i in pixels.indices) {
+            val c = pixels[i]
+            if (c ushr 24 == 0) continue
+            val r = red(c); val g = green(c); val b = blue(c)
+            val scarlet = r > 22 && r > g*1.68f && r > b*1.45f && b >= g*.75f
+            val teal = b > 16 && minOf(g,b) > r*1.28f && g > b*.60f
+            if (!scarlet && !teal) continue
+            val start = if (scarlet) 8 else 14
+            val bands = if (scarlet) 2 else 5
+            val value = if (scarlet) r else maxOf(g,b)
+            val ramp = ((value-40f)/184f).coerceIn(0f,1f)*bands
+            val step = minOf(bands-1,ramp.toInt())
+            val low = palette[start-step]
+            val high = palette[start-step-1]
+            val blend = ramp-step
+            val shade = minOf(1f,value/40f)
+            val glint = maxOf(0,value-224)
+            fun dye(a: Int, b: Int) = ((a+(b-a)*blend)*shade+glint).toInt().coerceIn(0,255)
+            pixels[i] = (c and -0x1000000) or (dye(red(low),red(high)) shl 16) or
+                (dye(green(low),green(high)) shl 8) or dye(blue(low),blue(high))
+        }
+    }
+
     fun apply(
         rgba: IntArray, indices: IntArray, frameW: Int, h: Int, frames: Int, scale: Int,
         base: IntArray, target: IntArray,

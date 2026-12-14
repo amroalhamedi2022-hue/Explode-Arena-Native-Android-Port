@@ -212,3 +212,30 @@ internal class ArenaLightField(worldW: Int, worldH: Int) {
         return true
     }
 }
+
+/** Bounded visual history. Marks never participate in collision, danger or drop checks. */
+internal class BlastResidue {
+    class Mark {
+        var x = 0f
+        var y = 0f
+        var age = LIFE
+        var seed = 0
+    }
+    companion object {
+        const val LIFE = 3.2f
+        const val LIMIT = 16
+    }
+    val marks = Array(LIMIT) { Mark() }
+    private var cursor = 0
+    fun ignite(cx: Int, cy: Int) {
+        val x = cx*16f+8f
+        val y = cy*16f+8f
+        val mark = marks.firstOrNull { it.age < LIFE && it.x == x && it.y == y }
+            ?: marks[cursor].also { cursor=(cursor+1)%LIMIT }
+        mark.x=x; mark.y=y; mark.age=0f
+        mark.seed = ((cx*131) xor (cy*197)) and 255
+    }
+    fun advance(dt: Float) {
+        for (m in marks) if (m.age < LIFE) m.age += dt
+    }
+}
