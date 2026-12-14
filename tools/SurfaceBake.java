@@ -91,6 +91,24 @@ public final class SurfaceBake {
         }
         return sum/total;
     }
+    // Approximate a height gradient in the source material's own coordinates.
+    // Top-left grazing light picks out grains and raised edges without moving the grid.
+    static double detail(int kind,int u,int v,int t){
+        int sx=kind==WOOD?4:2;
+        int left=lum(sample(kind,u-sx,v-1)),right=lum(sample(kind,u+sx,v+1));
+        int top=lum(sample(kind,u,v-2)),bottom=lum(sample(kind,u,v+2));
+        double slope=(right-left)*.55+(bottom-top)*.45;
+        double pit=(left+right+top+bottom)*.25-t;
+        double spec=kind==METAL?Math.pow(sat(slope/66.),3)*18:0;
+        double gain=switch(kind){
+            case WOOD -> .24;
+            case METAL -> .15;
+            case SAND -> .21;
+            case GRASS -> .19;
+            default -> .32;
+        };
+        return Math.max(-21,Math.min(19,gain*(slope-.52*Math.max(0,pit))))+spec;
+    }
     static int shade(int id,int x,int y,int d,int c,Board board,int[] source,int width,int height){
         int r=c>>16&255,g=c>>8&255,b=c&255;
         int l=lum(c);
@@ -101,7 +119,9 @@ public final class SurfaceBake {
         double broad=noise(ax,ay,192),patch=noise(ax,ay,69);
         if(kind==SEA){
             double q= Math.sin(.18*y+patch*3+Math.sin(.067*x+2*broad));
-            double crest=Math.pow(sat(q),8)*sat(.5+patch)*17;
+            double ripple=Math.sin(.41*y+.13*x+4*patch+1.8*q);
+            double crest=Math.pow(sat(q+.18*ripple-.09),8)*sat(.5+patch)*20;
+            crest+=3*ripple;
             return rgb(r+crest,g+crest+broad*9+q*3,b+crest+broad*13+q*4);
         }
         int u=ax+(int)(broad*20+patch*7),v=ay+(int)(noise(ay,ax,146)*15);
@@ -137,7 +157,7 @@ public final class SurfaceBake {
                 bedLight+=(target-l-bedLight)*.54*sat((l-40)/55.)*sat((231-l)/34.);
             }
         }
-        double light=bedLight+(amount*relief+7*broad+patch*3+bounce)*weight;
+        double light=bedLight+(amount*relief+detail(kind,u,v,t)+7*broad+patch*3+bounce)*weight;
         double contact=board.occlusion(x,y,16*d)*(id<18?.44:.85)*weight;
         double warm=kind==GRASS?9*broad+4*patch:kind==SOIL?4*patch:0;
         double k=1-contact;
@@ -202,6 +222,7 @@ public final class SurfaceBake {
                     double u=(x+.5)/w,v=(y+.5)/w;
                     int t=lum(sample(mat,u0+x,v0+y));
                     int ridge=t-lum(sample(mat,u0+x+2,v0+y+1));
+                    t+=Math.round(detail(mat,u0+x,v0+y,t));
                     double stain=noise(x+u0,y+v0,w/4);
                     double h=(t-avg[mat])*.65+.35*ridge;
                     double r=p>>16&255,g=p>>8&255,b=p&255;
@@ -230,6 +251,24 @@ public final class SurfaceBake {
             }
         }
     }
+    // Keep the authored key silhouette. A moving specular highlight follows
+    // the six existing poses, using the same metal study as the walls.
+    static void key()throws IOException{
+        String path="anim/hd/arcade01/faithful-pickups/key.png";
+        BufferedImage src=ImageIO.read(from.resolve(path).toFile());
+        BufferedImage dst=new BufferedImage(768,128,BufferedImage.TYPE_INT_ARGB);
+        for(int y=0;y<128;y++)for(int x=0;x<768;x++){
+            int c=src.getRGB(x,y),a=c>>>24,u=x%128;
+            if(a==0)continue;
+            int grain=lum(sample(METAL,u+64,y+80));double t=grain-avg[METAL];
+            double q=u+.62*y;
+            double glint=Math.exp(-Math.pow((q-15-36*(x/128))/13.,2));
+            double groove=Math.exp(-Math.pow((u+y-134)/2.,2))*sat((u-49)/6.)*sat((94-u)/5.);
+            double l=.34*t+detail(METAL,u+64,y+80,grain)*.42+glint*48-35*groove;
+            dst.setRGB(x,y,a<<24|rgb((c>>16&255)+l,(c>>8&255)+l,(c&255)+l+glint*49));
+        }
+        save(dst,out.resolve(path));
+    }
     public static void main(String[] args)throws Exception{
         from=Path.of(args[0]);out=Path.of(args[1]);
         study=ImageIO.read(new File(args[2],"field-study.png"));
@@ -243,6 +282,7 @@ public final class SurfaceBake {
                     Files.copy(p,q,StandardCopyOption.REPLACE_EXISTING);
                 }
             }
+            key();
             for(int i=0;i<41;i++)level(i);
             variants();
         }else if(args[3].equals("props")){

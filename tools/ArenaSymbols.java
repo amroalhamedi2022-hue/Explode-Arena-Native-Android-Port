@@ -8,8 +8,6 @@ import javax.imageio.ImageIO;
  * eight-frame animation strips sharing an identical orb and ground pivot. */
 public final class ArenaSymbols {
     static Graphics2D g;
-    static final int[] ink={0xff8233,0xffcb58,0x52ebff,0x9ed4ff,0x72ffba,
-        0xff6875,0xf29459,0xff6371,0x6cfcf2,0xd6a1ff,0xffb13a,0xbcb2ff};
     static Color c(int n){return new Color(n);}
     static void fill(Shape p,int color){g.setColor(c(color));g.fill(p);}
     static void stroke(Shape p,int color,float w){
@@ -46,75 +44,56 @@ public final class ArenaSymbols {
             fill(dot(64,85,4),accent);
         }
     }
-    static void badge(int i){
-        int tone=i<12?ink[i]:0xffdf72;
-        var plate=new RoundRectangle2D.Float(7,7,114,114,34,34);
-        g.setPaint(new GradientPaint(0,7,c(0x435267),0,110,c(0x09101b)));
-        g.fill(plate);stroke(plate,0x08111c,7);
-        stroke(new RoundRectangle2D.Float(12,12,104,104,25,25),tone,4);
-        stroke(line(33,18,86,18),0xb8cddd,2);
-        switch(i){
-            case 0,10 -> {
-                var fire=new Path2D.Float();fire.moveTo(64,99);fire.curveTo(27,99,23,64,48,45);
-                fire.quadTo(44,60,53,63);fire.quadTo(70,48,60,25);
-                fire.quadTo(83,36,82,59);fire.lineTo(91,48);fire.curveTo(109,80,89,99,64,99);
-                fill(fire,0xff6330);fill(line(48,89,54,64,61,74,70,51,80,80,72,97,58,98),0xffec83);
-                if(i==10){stroke(line(27,69,98,69),0xffefab,8);stroke(line(64,34,64,100),0xffefab,8);}
+    static void badge(BufferedImage source,int i){
+        // The medallions share one pivot and leave a four-pixel gutter for filtering.
+        double w=source.getWidth()/4.,h=source.getHeight()/4.;
+        var tile=new BufferedImage(128,128,BufferedImage.TYPE_INT_ARGB);
+        for(int y=0;y<128;y++)for(int x=0;x<128;x++){
+            double alpha=Math.min(1,60-Math.hypot(x-63.5,y-63.5));
+            if(alpha<=0)continue;
+            int r=0,b=0,g=0;
+            for(int j=0;j<3;j++)for(int k=0;k<3;k++){
+                int u=(int)((i%4+.5+(x-64+(k+.5)/3)*.00828)*w);
+                int v=(int)((i/4+.5+(y-64+(j+.5)/3)*.00828)*h);
+                int color=source.getRGB(u,v);
+                r+=color>>16&255;g+=color>>8&255;b+=color&255;
             }
-            case 1,7 -> {
-                var t=g.getTransform();g.translate(21,28);g.scale(.56,.56);orb(0,false);g.setTransform(t);
-                if(i==1){stroke(line(76,48,102,48),tone,9);stroke(line(89,35,89,61),tone,9);}
-                else {stroke(new Arc2D.Float(30,31,68,69,28,132,Arc2D.OPEN),tone,7);
-                    fill(line(80,48,98,29,100,55),tone);stroke(line(32,81,45,98,61,92),tone,7);}
-            }
-            case 2 -> {
-                fill(new RoundRectangle2D.Float(43,57,42,46,10,10),tone);
-                fill(dot(64,74,9),0x092336);stroke(line(64,59,64,49),tone,7);
-                for(int r=14;r<=27;r+=13)stroke(new Arc2D.Float(64-r,54-r,2*r,2*r,42,96,Arc2D.OPEN),tone,7);
-            }
-            case 3 -> {
-                fill(line(36,30,63,31,59,61,84,73,85,87,32,87),tone);
-                stroke(line(32,94,82,94),0xffffef,6);stroke(line(72,42,94,42,86,33),tone,6);
-                stroke(line(94,42,86,51),tone,6);
-            }
-            case 4,8 -> {
-                int n=i==4?2:3;
-                for(int j=0;j<n;j++){int x= i==4?34+j*33:25+j*26;
-                    stroke(line(x,39,x+20,64,x,89),tone,11);}
-            }
-            case 5 -> {
-                stroke(line(95,46,33,46,46,31),tone,10);stroke(line(33,46,46,59),tone,9);
-                stroke(line(33,82,95,82,82,97),tone,10);stroke(line(95,82,82,69),tone,9);
-            }
-            case 6 -> {
-                stroke(line(39,35,89,35,42,93,86,93,39,35),tone,8);
-                fill(line(47,88,64,72,80,88),0xffee9b);
-            }
-            case 9 -> {
-                for(int x:new int[]{45,69})stroke(line(x,32,x,97),tone,9);
-                stroke(line(28,64,100,64,84,49),0xfff6ff,8);stroke(line(100,64,84,79),0xfff6ff,8);
-            }
-            case 11 -> {
-                var ghost=new Path2D.Float();ghost.moveTo(33,98);ghost.lineTo(33,59);
-                ghost.curveTo(33,16,95,16,95,59);ghost.lineTo(95,98);ghost.lineTo(80,86);
-                ghost.lineTo(65,98);ghost.lineTo(49,86);
-                fill(ghost,tone);fill(dot(53,60,6),0x141529);fill(dot(76,60,6),0x141529);
-            }
-            default -> {
-                g.setFont(new Font(Font.SANS_SERIF,Font.BOLD,76));
-                String letter="LIFE".substring(i-12,i-11);
-                g.setColor(c(tone));g.drawString(letter,64-g.getFontMetrics().stringWidth(letter)/2,92);
+            tile.setRGB(x,y,(int)(alpha*255)<<24|r/9<<16|g/9<<8|b/9);
+        }
+        g.drawImage(tile,0,0,null);
+    }
+    static int channel(double c){return (int)Math.max(0,Math.min(255,c));}
+    static void temper(BufferedImage image){
+        // Texture stays fixed across the pulse and remote variants.
+        var random=new java.util.Random(314159);
+        for(int y=28;y<121;y++)for(int x=16;x<113;x++){
+            double dx=(x-64.)/48,dy=(y-72.)/48;
+            double z=1-dx*dx-dy*dy;
+            if(z<.04)continue;
+            double bevel=Math.sqrt(z);
+            double mottling=6*Math.sin(19*dx+7*bevel)*Math.cos(12*dy-9*bevel);
+            double grain=6*random.nextGaussian()+mottling;
+            double reflection=Math.exp(-Math.pow((dy+.23*dx+.38*bevel)*8,2))*21;
+            double patina=Math.max(0,grain-5)*Math.max(0,dy+.4);
+            for(int i=0;i<16;i++){
+                int u=x+128*i,v=128+y,c=image.getRGB(u,v);
+                if((c&255)>165)continue;
+                double light=grain+reflection;
+                image.setRGB(u,v,(c&0xff000000)|channel((c>>16&255)+light+patina*2)<<16|
+                    channel((c>>8&255)+light+patina*.62)<<8|channel((c&255)+light));
             }
         }
     }
     public static void main(String[] args)throws Exception{
+        var source=ImageIO.read(new File("tools/art/rewards.png"));
         var sheet=new BufferedImage(2048,256,BufferedImage.TYPE_INT_ARGB);
         for(int i=0;i<32;i++){
             g=sheet.createGraphics();g.translate(i%16*128,i/16*128);g.clipRect(0,0,128,128);
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-            if(i<16)badge(i);else orb(i%8,i>=24);
+            if(i<16)badge(source,i);else orb(i%8,i>=24);
             g.dispose();
         }
+        temper(sheet);
         ImageIO.write(sheet,"png",new File(args[0]));
     }
 }

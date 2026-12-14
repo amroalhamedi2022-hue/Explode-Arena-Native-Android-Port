@@ -7,43 +7,67 @@ import javax.imageio.ImageIO;
 public final class FirePlumes {
     static double sat(double v){return Math.min(1,Math.max(0,v));}
     static int channel(double v){return (int)Math.round(255*sat(v));}
-    static double noise(double x,double y,double t){
-        double a=Math.PI*x,b=Math.PI*y;
-        return .46*Math.sin(4*a+2*b+t+Math.sin(5*b-t))
-            +.31*Math.cos(7*b-3*a+1.7*t+Math.cos(4*a+t))
-            +.16*Math.sin(13*a+8*b-t*3)+.07*Math.cos(27*b-19*a+t*2);
+    // Smooth periodic turbulence, advected upwards between samples. Each octave
+    // wraps across the exact two-unit cell so connector pixels are shared.
+    static double hash(int x,int y,int n){
+        int h=Math.floorMod(x,n)*73856093 ^ Math.floorMod(y,n)*19349663 ^ n*83492791;
+        h=(h^(h>>>16))*0x7feb352d;
+        h=(h^(h>>>15))*0x846ca68b;
+        return (h^(h>>>16))/2147483648.;
+    }
+    static double mix(double a,double b,double t){return a+(b-a)*t;}
+    static double noise(double x,double y,int n){
+        x=x*n*.5+19.21;y=y*n*.5+9.73;
+        int i=(int)Math.floor(x),j=(int)Math.floor(y);
+        x-=i;y-=j;x*=x*(3-2*x);y*=y*(3-2*y);
+        return mix(mix(hash(i,j,n),hash(i+1,j,n),x),
+            mix(hash(i,j+1,n),hash(i+1,j+1,n),x),y);
+    }
+    static double cloud(double x,double y){
+        return .56*noise(x,y,4)+.29*noise(x,y,9)+.16*noise(x,y,18)
+            +.09*noise(x,y,35)+.042*noise(x,y,69);
     }
     static int sample(String part,int f,double x,double y){
+        double t=f/28.,edge=1-Math.max(Math.abs(x),Math.abs(y));
+        // Vary the vortex inside each segment, fading to the common flow at joins.
+        double interior=edge*edge*(3-2*edge);
+        double phase=switch(part){
+            case "up" -> 1.45;case "down" -> 3.1;case "left" -> 4.5;
+            case "right" -> 5.6;case "v" -> 2.4;case "h" -> .7;default -> 0;
+        };
+        double offset=.49*interior*Math.sin(phase);
+        double lift=.35*interior*(Math.cos(phase)-.5);
+        double drift=y+1.65*t+lift,wind=x-.18*t+offset;
+        double a=cloud(wind,drift),b=cloud(wind+1.1,y+lift+.86*t);
+        double curl=cloud(x+offset+.51*b+.12*t,drift-.58*a);
+        double folds=cloud(wind+.31*curl+.21*b,drift+.35*a-.18*curl);
+        double density=.54*a+.38*curl+.44*folds;
         double u=x,v=y;
         switch(part){
-            case "up": u=-y;v=x;break;
-            case "down": case "v":u=y;v=x;break;
+            case "up":u=-y;v=x;break;
+            case "down":case "v":u=y;v=x;break;
             case "left":u=-x;break;
         }
-        double t=f/27.,s=t*10.79;
-        double n=noise(x,y,s),curl=noise(x+.18*n,y-.09*n,s+1);
-        double edge=Math.min(1-Math.abs(x),1-Math.abs(y));
-        double rough=.15*n+.09*curl;
-        double radius=(.44+.24*Math.sin(Math.PI*t)-.21*t+rough)*(.76+.24*sat(t*12));
-        double distance=Math.abs(v);
+        double reach=.39+.25*Math.sin(Math.PI*Math.sqrt(t))-.22*t;
+        double dist=Math.abs(v);
         if(part.equals("center")){
-            distance=Math.min(Math.abs(x),Math.abs(y));
-            distance-=Math.max(0,distance-Math.hypot(x,y)*.61)*sat(edge*4);
-            radius+=.11*edge;
-        }else if(!part.equals("v")&&!part.equals("h")){
-            double cap=Math.max(0,u+.76-1.02*sat(t*5));
-            distance=Math.hypot(v,cap);
+            dist=Math.min(Math.abs(x),Math.abs(y));
+            reach+=edge*(.34+.12*Math.sin(t*5));
+        }else if(!part.equals("h")&&!part.equals("v")){
+            dist=Math.hypot(v,Math.max(0,u+.79-1.09*sat(t*6)));
         }
-        double depth=(radius-distance)/.38;
-        double smoke=sat((t-.43)*1.88+.24*curl);
-        double heat=sat(depth*.56+.28+.21*curl+.13*n-.61*t*t+.19*sat(1-t*5));
-        double opacity=sat(depth*1.6+.72)*sat(1.17-t*t)*(1-.61*smoke);
-        double ember=sat((n+.23*curl-.73)*5)*sat((.96-distance)*5)*sat(1-t*t);
-        opacity=Math.max(opacity,ember);
-        double red=.78+.55*heat,green=.12+heat*.89,blue=.012+.79*Math.pow(heat,3.6);
-        double ash=.23+.18*n+.09*curl;
-        red+=(ash-red)*smoke;green+=(ash*.89-green)*smoke;blue+=(ash*.82-blue)*smoke;
-        return channel(opacity)<<24|channel(red+ember)<<16|channel(green+.53*ember)<<8|channel(blue);
+        double boundary=reach-dist+.43*density+.12*b;
+        double smoke=sat((t-.39)*2.15-.55*density+.15*b);
+        double plasma=.39+boundary*.91+.43*folds+.27*curl-.63*t*t+.24*sat(1-t*6);
+        double sheet=1-sat(Math.abs(folds+.23*curl-.08)*8);
+        double heat=sat(plasma+sheet*.14);
+        double opacity=sat(1+boundary*6)*sat((1-t)*4)*(1-.47*smoke);
+        double halo=.38*sat(1+boundary*2.9)*(1-smoke)*(1-t);
+        double r=.72+.95*heat,g=.046+.95*Math.pow(heat,1.36),blue=.014+.81*Math.pow(heat,4.85);
+        double ash=.18+.23*a+.14*folds+.085*b;
+        double cool=smoke*smoke*(3-2*smoke);
+        return channel(Math.max(opacity,halo))<<24|channel(mix(r,ash,cool))<<16|
+               channel(mix(g,ash*.89,cool))<<8|channel(mix(blue,ash*.82,cool));
     }
     public static void main(String[] args)throws Exception{
         var dir=new File(args[0]);dir.mkdirs();
